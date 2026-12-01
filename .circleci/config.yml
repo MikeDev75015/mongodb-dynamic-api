@@ -8,7 +8,7 @@ orbs:
 executors:
   node:
     docker:
-      - image: cimg/node:24.4.0
+      - image: cimg/node:24.15.0
     resource_class: medium
 
 aliases:
@@ -174,7 +174,7 @@ commands:
               exit 1
             fi
       - run:
-          name: Run release-it to create the release commit (local only, no push/tag — see .release-it.json)
+          name: Run release-it to create the release commit (local only, no push/tag — see .release-it.mjs)
           command: npm run auto-release
       - run:
           # Must stay the last step: the push starts a new pipeline, whose auto-cancel of redundant
