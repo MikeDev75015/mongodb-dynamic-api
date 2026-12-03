@@ -12,6 +12,7 @@ import {
   Query,
   Request,
   Param,
+  SetMetadata,
   Type,
   UseGuards,
   UseInterceptors,
@@ -29,7 +30,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Model } from 'mongoose';
-import { Public } from '../../decorators';
+import { DISABLE_CACHE_KEY, Public } from '../../decorators';
 import { ValidatorPipe } from '../../decorators/validator-pipe.decorator';
 import { DynamicApiModule } from '../../dynamic-api.module';
 import { addVersionSuffix } from '../../helpers/versioning-config.helper';
@@ -45,6 +46,7 @@ import { MongoDBDynamicApiLogger } from '../../logger/mongo-dynamic-api.logger';
 import { RoutePoliciesGuardMixin } from '../../mixins';
 import { BaseEntity } from '../../models';
 import { CustomRouteCallbackService } from './custom-route-callback.service';
+import { presentCustomRouteResult } from './present-custom-route-result.helper';
 
 type HttpMethodDecoratorFactory = (path: string) => MethodDecorator;
 
@@ -107,6 +109,8 @@ interface ApplyHandlerDecoratorsOptions<Entity extends BaseEntity> {
   routeInterceptors: Type<NestInterceptor>[];
   isPublic: boolean | undefined;
   isAuthEnabled: boolean;
+  isArrayResponse: boolean | undefined;
+  disableCache: boolean;
 }
 
 /**
@@ -123,7 +127,8 @@ function applyCustomRouteHandlerDecorators<Entity extends BaseEntity>(
 ): void {
   const {
     method, routePath, routePathPascal, baseDisplayedName, effectiveVersion, description,
-    entity, presenterType, dTOs, allGuards, routeInterceptors, isPublic, isAuthEnabled,
+    entity, presenterType, dTOs, allGuards, routeInterceptors, isPublic, isAuthEnabled, isArrayResponse,
+    disableCache,
   } = options;
 
   // ─── Override reflect-metadata paramtypes so ValidationPipe uses DTO classes
@@ -155,6 +160,7 @@ function applyCustomRouteHandlerDecorators<Entity extends BaseEntity>(
 
   ApiResponse({
     type: presenterType,
+    isArray: !!isArrayResponse,
   })(ControllerClass.prototype, 'handle', descriptor);
 
   if (dTOs?.body) {
@@ -186,6 +192,9 @@ function applyCustomRouteHandlerDecorators<Entity extends BaseEntity>(
     UseInterceptors(...routeInterceptors)(ControllerClass.prototype, 'handle', descriptor);
   }
 
+  // Read by DynamicApiCacheInterceptor — same metadata native routes set on their own handler.
+  SetMetadata(DISABLE_CACHE_KEY, disableCache)(ControllerClass.prototype, 'handle', descriptor);
+
   if (isPublic) {
     Public()(ControllerClass.prototype, 'handle', descriptor);
   } else if (isAuthEnabled) {
@@ -201,7 +210,8 @@ function applyCustomRouteHandlerDecorators<Entity extends BaseEntity>(
  *  - injects the Mongoose model automatically via `@InjectModel`
  *  - applies `@UseGuards` with the ability-predicate guard first, then any extra guards
  *  - emits Swagger decorators (`ApiOperation`, `ApiResponse`, `ApiBody`, `ApiQuery`, `ApiBearerAuth` / `Public`)
- *  - maps the handler result through `presenter.fromEntity` when available, or returns it raw
+ *  - maps the handler result through `presenter.fromEntity` (`fromEntities` when
+ *    `isArrayResponse` is set) when available, or returns it raw
  *    (with `ClassSerializerInterceptor` active for field-stripping)
  *
  * Class / guard names are unique per entity×path×version to avoid DI collisions.
@@ -235,9 +245,14 @@ function createCustomRouteController<
     validationPipeOptions: routeValidationPipeOptions,
     dTOs,
     useInterceptors: routeInterceptors = [],
+    isArrayResponse,
+    disableCache: routeDisableCache,
   } = customRouteConfig;
 
-  const { path: controllerPath, apiTag } = controllerOptions;
+  const { path: controllerPath, apiTag, disableCache: controllerDisableCache } = controllerOptions;
+
+  // Same priority as native routes: route-level value, else controller-level, else cached.
+  const disableCache = routeDisableCache ?? controllerDisableCache ?? false;
 
   const effectiveVersion = routeVersion ?? controllerVersion;
   const effectiveValidationPipeOptions = routeValidationPipeOptions ?? controllerValidationPipeOptions;
@@ -308,14 +323,14 @@ function createCustomRouteController<
         req,
       }, injected);
 
-      const fromEntity = (presenterType as Mappable<Entity>).fromEntity;
-      return fromEntity ? fromEntity(result as Entity) : result;
+      return presentCustomRouteResult(presenterType as Mappable<Entity>, result, req?.user, isArrayResponse);
     }
   }
 
   applyCustomRouteHandlerDecorators(CustomRouteController, {
     method, routePath, routePathPascal, baseDisplayedName, effectiveVersion, description,
-    entity, presenterType, dTOs, allGuards, routeInterceptors, isPublic, isAuthEnabled,
+    entity, presenterType, dTOs, allGuards, routeInterceptors, isPublic, isAuthEnabled, isArrayResponse,
+    disableCache,
   });
 
   // ─── Unique class name ─────────────────────────────────────────────────────

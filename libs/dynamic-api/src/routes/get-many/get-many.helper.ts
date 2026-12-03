@@ -23,6 +23,8 @@ import {
   GatewayOptions,
   PopulateConfig,
   PredicateBehavior,
+  QueryScope,
+  RouteProjection,
 } from '../../interfaces';
 import { BaseEntity } from '../../models';
 import { BaseGetManyService } from './base-get-many.service';
@@ -32,14 +34,32 @@ import { GetManyGatewayConstructor } from './get-many-gateway.interface';
 import { GetManyGatewayMixin } from './get-many-gateway.mixin';
 import { GetManyService } from './get-many-service.interface';
 
+/**
+ * Per-route settings of the generated GetMany service, grouped so the factory keeps a short,
+ * stable signature as read options are added.
+ * @internal Not part of the public API.
+ */
+interface GetManyServiceOptions<Entity extends BaseEntity> {
+  afterSave?: AfterSaveCallbackConfig<Entity>;
+  abilityPredicate?: AbilityPredicate<Entity>;
+  predicateBehavior?: PredicateBehavior;
+  populate?: PopulateConfig;
+  queryScope?: QueryScope<Entity>;
+  projection?: RouteProjection<Entity>;
+}
+
 function createGetManyServiceProvider<Entity extends BaseEntity>(
   entity: Type<Entity>,
   displayedName: string,
   version: string | undefined,
-  afterSave: AfterSaveCallbackConfig<Entity> | undefined,
-  abilityPredicate?: AbilityPredicate<Entity>,
-  predicateBehavior?: PredicateBehavior,
-  populate?: PopulateConfig,
+  {
+    afterSave,
+    abilityPredicate,
+    predicateBehavior,
+    populate,
+    queryScope,
+    projection,
+  }: GetManyServiceOptions<Entity> = {},
 ): DynamicApiServiceProvider {
   class GetManyService extends BaseGetManyService<Entity> {
     protected readonly entity = entity;
@@ -48,6 +68,8 @@ function createGetManyServiceProvider<Entity extends BaseEntity>(
     protected readonly predicateBehavior = predicateBehavior;
     protected readonly callbackRetry = afterSave?.retry;
     protected readonly populate = populate;
+    protected readonly queryScope = queryScope;
+    protected readonly projection = projection;
 
     constructor(
       @InjectModel(
@@ -142,4 +164,4 @@ function createGetManyGateway<Entity extends BaseEntity>(
   return GetManyGateway;
 }
 
-export { createGetManyController, createGetManyGateway, createGetManyServiceProvider };
+export { createGetManyController, createGetManyGateway, createGetManyServiceProvider, GetManyServiceOptions };
