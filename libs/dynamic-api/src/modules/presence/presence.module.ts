@@ -6,7 +6,7 @@ import {
 import { DynamicApiModule } from '../../dynamic-api.module';
 import { InMemoryPresenceAdapter } from './adapters/in-memory-presence.adapter';
 import { RedisPresenceAdapter } from './adapters/redis-presence.adapter';
-import { PresenceController } from './presence.controller';
+import { createPresenceController } from './presence.controller';
 import { createPresenceGateway } from './presence.gateway';
 
 /**
@@ -39,6 +39,7 @@ export class DynamicApiPresenceModule {
       redisTtlSeconds,
       enableController = false,
       enableGateway = true,
+      authenticatedOnly = false,
     } = options;
 
     if (adapter === 'redis' && !redisUrl) {
@@ -67,14 +68,14 @@ export class DynamicApiPresenceModule {
         DynamicApiModule.state.get('gatewayOptions') ??
         DynamicApiModule.state.get('broadcastGatewayOptions') ??
         {};
-      const GatewayClass = createPresenceGateway(gatewayOptions);
+      const GatewayClass = createPresenceGateway(gatewayOptions, authenticatedOnly);
       gatewayProviders = [{ provide: GatewayClass, useClass: GatewayClass }];
     }
 
     return {
       module: DynamicApiPresenceModule,
       providers: [adapterProvider, ...gatewayProviders],
-      controllers: enableController ? [PresenceController] : [],
+      controllers: enableController ? [createPresenceController(!authenticatedOnly)] : [],
       exports: [DYNAMIC_API_PRESENCE_ADAPTER],
     };
   }

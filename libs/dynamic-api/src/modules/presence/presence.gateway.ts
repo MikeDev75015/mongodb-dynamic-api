@@ -1,6 +1,7 @@
 import { Inject } from '@nestjs/common';
 import { OnGatewayInit, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { DYNAMIC_API_AUTHENTICATED_ROOM } from '../../helpers/authenticated-room.constant';
 import { DynamicApiWsConfigStore } from '../../helpers/ws-config.store';
 import {
   DYNAMIC_API_PRESENCE_ADAPTER,
@@ -26,7 +27,15 @@ import { MongoDBDynamicApiLogger } from '../../logger/mongo-dynamic-api.logger';
  * Uses the **same** gateway options (port / namespace) as the rest of the
  * DynamicApi gateways (Option B: shared namespace).
  */
-export function createPresenceGateway(options: GatewayOptions = {}) {
+/**
+ * `authenticatedOnly` emits `user:online` / `user:offline` to authenticated sockets only
+ * (`PresenceRegisterOptions.authenticatedOnly`) instead of every connected socket.
+ */
+export function createPresenceGateway(options: GatewayOptions = {}, authenticatedOnly = false) {
+  const emitPresence = (server: Server, event: 'user:online' | 'user:offline', payload: PresenceEventPayload): void => {
+    (authenticatedOnly ? server.to(DYNAMIC_API_AUTHENTICATED_ROOM) : server).emit(event, payload);
+  };
+
   @WebSocketGateway(options)
   class PresenceGateway implements OnGatewayInit {
     readonly logger = new MongoDBDynamicApiLogger('PresenceGateway');
@@ -54,7 +63,7 @@ export function createPresenceGateway(options: GatewayOptions = {}) {
 
       this.presenceAdapter.setOnline(userId, socket.id).then(() => {
         const payload: PresenceEventPayload = { userId };
-        server.emit('user:online', payload);
+        emitPresence(server, 'user:online', payload);
 
         if (DynamicApiWsConfigStore.debug) {
           this.logger.log(
@@ -88,7 +97,7 @@ export function createPresenceGateway(options: GatewayOptions = {}) {
 
           if (count === 0) {
             const payload: PresenceEventPayload = { userId };
-            server.emit('user:offline', payload);
+            emitPresence(server, 'user:offline', payload);
           }
         })
         .catch((err: unknown) => {

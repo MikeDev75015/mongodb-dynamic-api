@@ -102,7 +102,46 @@ interface PresenceRegisterOptions {
    * @default true
    */
   enableGateway?: boolean;
+
+  /**
+   * Since v6.4 — restricts presence data to authenticated clients: `GET /presence` requires a
+   * valid access token (it is public otherwise) and `user:online` / `user:offline` are only
+   * emitted to authenticated sockets (to every connected socket otherwise). Requires `useAuth`.
+   * @default false
+   */
+  authenticatedOnly?: boolean;
 }
+```
+
+### Example — presence visible to authenticated users only
+
+By default presence is public: anyone can call `GET /presence` and any connected socket, even
+anonymous, receives `user:online` / `user:offline` — so user ids and their activity can be
+enumerated without an account. Set `authenticatedOnly: true` unless that is what you want:
+
+```typescript
+// app.module.ts
+import { Module } from '@nestjs/common';
+import { DynamicApiModule, DynamicApiPresenceModule } from 'mongodb-dynamic-api';
+import { User } from './users/user.entity';
+
+@Module({
+  imports: [
+    DynamicApiModule.forRoot(process.env.MONGO_DB_URL, {
+      useAuth: {
+        userEntity: User,
+        jwt: { secret: process.env.JWT_SECRET, refreshSecret: process.env.JWT_REFRESH_SECRET },
+      },
+      webSocket: true,
+    }),
+    DynamicApiPresenceModule.register({
+      adapter: 'memory',
+      enableController: true,
+      authenticatedOnly: true, // GET /presence → 401 without a token; events → authenticated sockets only
+    }),
+  ],
+})
+export class AppModule {}
 ```
 
 ### Example — Redis with custom TTL
@@ -194,6 +233,8 @@ The `PresenceGateway` shares the same socket.io namespace as the other DynamicAp
 | `user:online` | Server → all clients | `{ userId: string }` | Emitted when an authenticated user connects. |
 | `user:offline` | Server → all clients | `{ userId: string }` | Emitted when a user's **last** socket disconnects. |
 
+With `authenticatedOnly: true` (since v6.4) both events go to authenticated sockets only — a socket connected without a valid access token receives nothing.
+
 ### Client-side example
 
 ```typescript
@@ -213,7 +254,7 @@ socket.on('user:offline', ({ userId }) => console.log(`${userId} went offline`))
 
 Enable with `enableController: true` in `register()`.
 
-> **Note:** The endpoint is decorated with `@Public()` internally, so it remains accessible even when the `DynamicApiJwtAuthGuard` global guard is active — no JWT token is required to query it.
+> **Note:** By default the endpoint is decorated with `@Public()` internally, so it remains accessible even when the `DynamicApiJwtAuthGuard` global guard is active — no JWT token is required to query it. With `authenticatedOnly: true` (since v6.4) it is no longer public: it answers `401` without a valid access token (`Authorization: Bearer <accessToken>`).
 
 ### `GET /presence`
 

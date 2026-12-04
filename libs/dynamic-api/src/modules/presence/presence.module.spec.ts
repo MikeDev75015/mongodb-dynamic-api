@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, test, vi } from 'vitest';
 import type { Mock } from 'vitest';
+import { IS_PUBLIC_KEY } from '../../decorators/public.decorator';
 import { DynamicApiModule } from '../../dynamic-api.module';
 import { InMemoryPresenceAdapter } from './adapters/in-memory-presence.adapter';
 import { RedisPresenceAdapter } from './adapters/redis-presence.adapter';
@@ -123,7 +124,7 @@ describe('DynamicApiPresenceModule', () => {
 
         DynamicApiPresenceModule.register({ adapter: 'memory' });
 
-        expect(createPresenceGateway).toHaveBeenCalledWith(gatewayOpts);
+        expect(createPresenceGateway).toHaveBeenCalledWith(gatewayOpts, false);
       });
 
       it('should fall back to broadcastGatewayOptions when gatewayOptions is absent', () => {
@@ -135,7 +136,7 @@ describe('DynamicApiPresenceModule', () => {
 
         DynamicApiPresenceModule.register({ adapter: 'memory' });
 
-        expect(createPresenceGateway).toHaveBeenCalledWith(broadcastOpts);
+        expect(createPresenceGateway).toHaveBeenCalledWith(broadcastOpts, false);
       });
 
       it('should fall back to empty object when no gateway options exist', () => {
@@ -143,7 +144,32 @@ describe('DynamicApiPresenceModule', () => {
 
         DynamicApiPresenceModule.register({ adapter: 'memory' });
 
-        expect(createPresenceGateway).toHaveBeenCalledWith({});
+        expect(createPresenceGateway).toHaveBeenCalledWith({}, false);
+      });
+    });
+
+    describe('authenticatedOnly', () => {
+      const publicMetadata = (controller: unknown): boolean | undefined => Reflect.getMetadata(
+        IS_PUBLIC_KEY,
+        (controller as { prototype: { getOnlineUsers: object } }).prototype.getOnlineUsers,
+      );
+
+      it('should keep the controller public and broadcast to every socket by default', () => {
+        const result = DynamicApiPresenceModule.register({ adapter: 'memory', enableController: true });
+
+        expect(publicMetadata(result.controllers[0])).toBe(true);
+        expect(createPresenceGateway).toHaveBeenCalledWith({}, false);
+      });
+
+      it('should leave the controller to the JWT guard and restrict the gateway when authenticatedOnly is true', () => {
+        const result = DynamicApiPresenceModule.register({
+          adapter: 'memory',
+          enableController: true,
+          authenticatedOnly: true,
+        });
+
+        expect(publicMetadata(result.controllers[0])).toBeUndefined();
+        expect(createPresenceGateway).toHaveBeenCalledWith({}, true);
       });
     });
   });
