@@ -247,7 +247,9 @@ type DynamicApiRefreshTokenOptions<Entity extends BaseEntity = any> = {
   revokeSessionOnReuse?: boolean;
   /**
    * Revokes every refresh session of the user when its password is changed through
-   * `PATCH /auth/change-password`. Default: true when `multiSession` is on, false otherwise.
+   * `PATCH /auth/change-password` or `PATCH /auth/account/password`, so a stolen refresh token
+   * stops working once the password is renewed. Default: true (since v6.4 — it used to be true
+   * only when `multiSession` is on). Set it to false to keep the sessions alive.
    */
   revokeSessionsOnPasswordChange?: boolean;
   /** Rate-limits `POST /auth/refresh-token`. See {@link DynamicApiLoginOptions.rateLimit}. */
@@ -261,7 +263,7 @@ type PasswordlessOptions<Entity extends BaseEntity = any> = {
    */
   otpExpirationMinutes?: number;
   /**
-   * Since v6.3.3 — wrong codes accepted for one issued code. Once reached, the code is locked
+   * Since v6.4 — wrong codes accepted for one issued code. Once reached, the code is locked
    * (`401`) until a new one is requested, whatever is submitted next — the correct code included.
    * Defaults to 5.
    */

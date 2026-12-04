@@ -2,6 +2,7 @@ import { Type, UseGuards, UseInterceptors } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ApiProperty, IntersectionType, PartialType, PickType } from '@nestjs/swagger';
 import { ConnectedSocket, MessageBody, SubscribeMessage, WsException } from '@nestjs/websockets';
+import { WsRateLimitGuard } from '../../../guards/ws-rate-limit.guard';
 import { BaseGateway } from '../../../gateways';
 import { allowBodyFields } from '../../../helpers/allow-body-fields.helper';
 import { stripTokenClaims } from '../../../helpers/auth-token.helper';
@@ -45,6 +46,7 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
     abilityPredicate: loginAbilityPredicate,
     useInterceptors: loginUseInterceptors = [],
     broadcast: loginBroadcastConfig,
+    rateLimit: loginRateLimit,
   }: DynamicApiLoginOptions<Entity>,
   {
     additionalFields: additionalSocketRegisterFields,
@@ -53,6 +55,7 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
     useInterceptors: registerUseInterceptors = [],
     broadcast: registerBroadcastConfig,
     disabled: registerDisabled = false,
+    rateLimit: registerRateLimit,
   }: DynamicApiRegisterOptions<Entity> = {},
   {
     resetPasswordUseInterceptors = [],
@@ -72,6 +75,7 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
   {
     useInterceptors: refreshTokenUseInterceptors = [],
     multiSession = false,
+    rateLimit: refreshTokenRateLimit,
   }: DynamicApiRefreshTokenOptions<Entity> = {}
 ): AuthGatewayConstructor<Entity> {
   if (loginBroadcastConfig) {
@@ -252,6 +256,7 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
       return { event: AUTH_UPDATE_ACCOUNT_EVENT, data: account };
     }
 
+    @UseGuards(new WsRateLimitGuard(loginRateLimit, AUTH_LOGIN_EVENT))
     @UseInterceptors(...loginUseInterceptors)
     @SubscribeMessage(AUTH_LOGIN_EVENT)
     async login(
@@ -292,7 +297,7 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
       return { event: AUTH_LOGIN_EVENT, data: result };
     }
 
-    @UseGuards(new AuthRegisterPoliciesGuard())
+    @UseGuards(new WsRateLimitGuard(registerRateLimit, AUTH_REGISTER_EVENT), new AuthRegisterPoliciesGuard())
     @UseInterceptors(...registerUseInterceptors)
     @SubscribeMessage(AUTH_REGISTER_EVENT)
     async register(
@@ -318,7 +323,10 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
       return { event: AUTH_REGISTER_EVENT, data: result };
     }
 
-    @UseGuards(new ResetPasswordGuard(isNotEmptyObject(resetPasswordOptions)))
+    @UseGuards(
+      new ResetPasswordGuard(isNotEmptyObject(resetPasswordOptions)),
+      new WsRateLimitGuard(resetPasswordOptions.rateLimit, AUTH_RESET_PASSWORD_EVENT),
+    )
     @UseInterceptors(...resetPasswordUseInterceptors)
     @SubscribeMessage(AUTH_RESET_PASSWORD_EVENT)
     async resetPassword(@MessageBody() { email }: ResetPasswordDto) {
@@ -332,7 +340,10 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
       };
     }
 
-    @UseGuards(new ResetPasswordGuard(isNotEmptyObject(resetPasswordOptions)))
+    @UseGuards(
+      new ResetPasswordGuard(isNotEmptyObject(resetPasswordOptions)),
+      new WsRateLimitGuard(resetPasswordOptions.changePasswordRateLimit, AUTH_CHANGE_PASSWORD_EVENT),
+    )
     @UseInterceptors(...changePasswordUseInterceptors)
     @SubscribeMessage(AUTH_CHANGE_PASSWORD_EVENT)
     async changePassword(@MessageBody() { resetPasswordToken, newPassword }: ChangePasswordDto) {
@@ -346,7 +357,7 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
       };
     }
 
-    @UseGuards(new JwtSocketRefreshGuard())
+    @UseGuards(new WsRateLimitGuard(refreshTokenRateLimit, AUTH_REFRESH_TOKEN_EVENT), new JwtSocketRefreshGuard())
     @UseInterceptors(...refreshTokenUseInterceptors)
     @SubscribeMessage(AUTH_REFRESH_TOKEN_EVENT)
     async refreshToken(@ConnectedSocket() socket: ExtendedSocket<Entity>) {

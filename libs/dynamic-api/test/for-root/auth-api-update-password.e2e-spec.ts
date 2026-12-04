@@ -251,13 +251,39 @@ describe('DynamicApiModule forRoot - PATCH /auth/account/password (e2e)', () => 
     });
   });
 
-  describe('with updatePassword options but no refresh token revocation', () => {
+  describe('with updatePassword options and the default refresh token revocation', () => {
     beforeEach(async () => {
       await initModule({
         useAuth: {
           userEntity: User,
           updatePassword: {},
           refreshToken: { refreshTokenField: 'refreshTokenHash' },
+        },
+      }, fixtures);
+    });
+
+    it('should revoke the refresh session by default', async () => {
+      const { accessToken, refreshToken } = await loginAs(user);
+
+      const { status } = await server.patch(
+        '/auth/account/password',
+        { currentPassword: user.password, newPassword: 'new-password' },
+        { authToken: accessToken },
+      );
+      expect(status).toBe(204);
+
+      const { status: refreshStatus } = await server.post('/auth/refresh-token', {}, { authToken: refreshToken });
+      expect(refreshStatus).toBe(401);
+    });
+  });
+
+  describe('with updatePassword options and revokeSessionsOnPasswordChange: false', () => {
+    beforeEach(async () => {
+      await initModule({
+        useAuth: {
+          userEntity: User,
+          updatePassword: {},
+          refreshToken: { refreshTokenField: 'refreshTokenHash', revokeSessionsOnPasswordChange: false },
         },
       }, fixtures);
     });
