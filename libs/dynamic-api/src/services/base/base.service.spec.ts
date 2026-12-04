@@ -708,6 +708,74 @@ describe('BaseService', () => {
     });
   });
 
+  describe('buildInstance — auth user secrets', () => {
+    class AuthUser extends BaseEntity {
+      email: string;
+
+      password: string;
+
+      refresh?: string;
+    }
+
+    class AuthUserRouteService extends BaseService<AuthUser> {
+      protected readonly entity = AuthUser;
+
+      constructor(protected readonly model: Model<AuthUser>) {
+        super(model);
+      }
+    }
+
+    class AuthUserAuthService extends AuthUserRouteService {
+      protected readonly keepsAuthSecrets = true;
+    }
+
+    const document = { _id: 'id', email: 'a@test.co', password: 'hash', refresh: 'record' } as unknown as AuthUser;
+    const state: Record<string, unknown> = {
+      authUserEntityName: 'AuthUser',
+      credentials: { loginField: 'email', passwordField: 'password' },
+      refreshTokenField: 'refresh',
+    };
+
+    const mockState = (overrides: Record<string, unknown> = {}) => {
+      vi.spyOn(DynamicApiGlobalStateService, 'getValue')
+        .mockImplementation((key) => ({ ...state, ...overrides })[key] as never);
+    };
+
+    it('should drop the password and refresh-token fields of the auth user entity', () => {
+      mockState();
+      const service = new AuthUserRouteService({} as unknown as Model<AuthUser>);
+
+      expect(service['buildInstance'](document)).toEqual({ id: 'id', email: 'a@test.co' });
+    });
+
+    it('should only drop the password when no refresh-token field or credentials are known', () => {
+      mockState({ refreshTokenField: undefined });
+      const service = new AuthUserRouteService({} as unknown as Model<AuthUser>);
+
+      expect(service['buildInstance'](document)).toEqual({ id: 'id', email: 'a@test.co', refresh: 'record' });
+
+      mockState({ credentials: null, refreshTokenField: undefined });
+      expect(service['buildInstance'](document)).toEqual({ id: 'id', email: 'a@test.co', password: 'hash', refresh: 'record' });
+    });
+
+    it.each([
+      ['auth is not enabled', { authUserEntityName: undefined }],
+      ['the entity is not the auth user entity', { authUserEntityName: 'OtherUser' }],
+    ])('should keep every field when %s', (_, overrides) => {
+      mockState(overrides);
+      const service = new AuthUserRouteService({} as unknown as Model<AuthUser>);
+
+      expect(service['buildInstance'](document)).toEqual({ id: 'id', email: 'a@test.co', password: 'hash', refresh: 'record' });
+    });
+
+    it('should keep every field for a service that keeps auth secrets (the auth service)', () => {
+      mockState();
+      const service = new AuthUserAuthService({} as unknown as Model<AuthUser>);
+
+      expect(service['buildInstance'](document)).toEqual({ id: 'id', email: 'a@test.co', password: 'hash', refresh: 'record' });
+    });
+  });
+
   describe('buildInstance', () => {
     it('should build an instance of the entity with id defined and remove _id and __v properties', () => {
       const service = new TestService({} as unknown as Model<TestEntity>);

@@ -48,6 +48,9 @@ interface ResetPasswordTokenPayload {
   pwd?: string;
 }
 
+/** bcrypt hash (cost 10) of a discarded random value — compared against when the login matches no account. */
+const TIMING_SAFE_DUMMY_HASH = '$2b$10$Mk7uuYxKxyrAFtWmsL6O7u4HVDPGJase/Z0Nf.Vcx5VKWRC0SSaf.';
+
 /** Failed `verifyOtpCode` attempts allowed per issued code when `passwordless.maxAttempts` is unset. */
 const DEFAULT_OTP_MAX_ATTEMPTS = 5;
 
@@ -113,8 +116,11 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   /** Revoke a session when one of its superseded tokens is replayed outside the grace window. */
   protected revokeSessionOnReuse = false;
 
-  /** Revoke every refresh session on `changePassword`. */
-  protected revokeSessionsOnPasswordChange = false;
+  /** Revoke every refresh session on `changePassword` / `updatePassword`. */
+  protected revokeSessionsOnPasswordChange = true;
+
+  /** The auth service hands full user documents to its callbacks, credentials included. */
+  protected readonly keepsAuthSecrets = true;
 
   private resetPasswordCallbackMethods: DynamicApiResetPasswordCallbackMethods<Entity> | undefined;
 
@@ -142,8 +148,12 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
     // @ts-ignore
     const user = await this.model.findOne({ [this.loginField]: login }).lean<Entity>().exec();
 
-    // @ts-ignore
-    const isPasswordValid = user ? await this.bcryptService.comparePassword(pass, user[this.passwordField]) : false;
+    // Unknown login: still pay for one bcrypt comparison, so the response time does not tell an
+    // existing account from a missing one.
+    const isPasswordValid = await this.bcryptService.comparePassword(
+      pass,
+      (user?.[this.passwordField] as string | undefined) || TIMING_SAFE_DUMMY_HASH,
+    );
 
     if (!user || !isPasswordValid) {
       return null;
@@ -194,7 +204,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   }
 
   protected async register(userToCreate: Partial<Entity>) {
-    this.logger.debug('Registering user', { userToCreate });
+    this.logger.debug('Registering user', { fields: Object.keys(userToCreate ?? {}) });
     this.verifyArguments(userToCreate);
     userToCreate = this.pickRegisterFields(userToCreate);
     this.checkFieldsValidity(userToCreate);
@@ -247,7 +257,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
 
   protected async updateAccount(user: Entity, update: Partial<Entity>): Promise<Entity | import('../interfaces').LoginResponse> {
     const { id } = user;
-    this.logger.debug('Updating account', { userId: id, update });
+    this.logger.debug('Updating account', { userId: id, fields: Object.keys(update ?? {}) });
     this.verifyArguments(id, update);
     update = this.stripUpdateAccountFields(update, !!this.beforeUpdateAccountCallback);
 

@@ -24,6 +24,14 @@ export abstract class BaseService<Entity extends BaseEntity> {
 
   protected readonly callbackMethods: CallbackMethods;
 
+  /**
+   * Whether instances built by this service keep the auth user's password and refresh-token
+   * fields. Only the auth service does (its callbacks need them): every generated route returns
+   * instances without them, so exposing the user entity through CRUD routes never leaks a hash or
+   * a refresh-token record.
+   */
+  protected readonly keepsAuthSecrets: boolean = false;
+
   private readonly baseServiceLogger = new MongoDBDynamicApiLogger(BaseService.name);
 
   protected constructor(protected readonly model: Model<Entity>) {
@@ -478,7 +486,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
     } = document as unknown as SoftDeletableEntity;
 
     const instance = plainToInstance(this.entity, {
-      ...rest as Partial<Entity>,
+      ...this.withoutAuthSecrets(rest as Partial<Entity>),
       ...(
         _id && !id ? { id: _id?.toString() } : {}
       ),
@@ -502,6 +510,24 @@ export abstract class BaseService<Entity extends BaseEntity> {
    * The computed values are written back into the **returned partial only** (not the
    * full doc), preserving the semantics of a partial $set update.
    */
+  /** Drops the password and refresh-token fields when `fields` belongs to the auth user entity. */
+  private withoutAuthSecrets(fields: Partial<Entity>): Partial<Entity> {
+    const authUserEntityName = DynamicApiGlobalStateService.getValue('authUserEntityName');
+
+    if (this.keepsAuthSecrets || !authUserEntityName || this.entity?.name !== authUserEntityName) {
+      return fields;
+    }
+
+    const secretFields = [
+      DynamicApiGlobalStateService.getValue('credentials')?.passwordField,
+      DynamicApiGlobalStateService.getValue('refreshTokenField'),
+    ];
+
+    return Object.fromEntries(
+      Object.entries(fields).filter(([key]) => !secretFields.includes(key)),
+    ) as Partial<Entity>;
+  }
+
   protected applyDerivedFields(
     partial: Partial<Entity>,
     trigger: 'save' | 'read',

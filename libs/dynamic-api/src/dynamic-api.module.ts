@@ -359,6 +359,7 @@ export class DynamicApiModule {
       ...(
         useAuth?.userEntity ? {
           isAuthEnabled: true,
+          authUserEntityName: useAuth.userEntity.name,
           credentials: {
             loginField: !useAuth.login?.loginField ? 'email' : String(useAuth.login.loginField),
             passwordField: !useAuth.login?.passwordField ? 'password' : String(useAuth.login.passwordField),

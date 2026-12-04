@@ -153,8 +153,7 @@ function createAuthServiceProvider<Entity extends BaseEntity>(
     protected multiSession = refreshToken?.multiSession ?? false;
     protected maxSessions = refreshToken?.maxSessions ?? DEFAULT_MAX_REFRESH_SESSIONS;
     protected revokeSessionOnReuse = refreshToken?.revokeSessionOnReuse ?? false;
-    protected revokeSessionsOnPasswordChange =
-      refreshToken?.revokeSessionsOnPasswordChange ?? (refreshToken?.multiSession ?? false);
+    protected revokeSessionsOnPasswordChange = refreshToken?.revokeSessionsOnPasswordChange ?? true;
 
     protected beforeRegisterCallback = register?.beforeSaveCallback;
     protected registerCallback = register?.callback;

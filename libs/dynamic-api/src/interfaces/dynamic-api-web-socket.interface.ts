@@ -155,7 +155,7 @@ interface DynamicApiWebSocketSetupOptions {
    */
   rejectInvalidToken?: boolean;
   /**
-   * Since v6.3.3 — authorizes each room an authenticated socket asks to join with `join-rooms`.
+   * Since v6.4 — authorizes each room an authenticated socket asks to join with `join-rooms`.
    * Without it, any authenticated socket can join any room and therefore receive every
    * room-targeted broadcast: set it as soon as rooms carry per-user, per-tenant or per-role data.
    * If one requested room is refused, no room is joined and the client receives an `exception`

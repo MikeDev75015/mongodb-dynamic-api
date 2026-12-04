@@ -775,7 +775,8 @@ describe('BaseAuthService', () => {
       const result = await service['validateUser'](fakeLogin, fakePass);
 
       expect(model.findOne).toHaveBeenCalledWith({ [fakeLoginField]: fakeLogin });
-      expect(spyBcryptCompare).not.toHaveBeenCalled();
+      // A comparison still runs against a dummy hash, so timing does not reveal the missing account.
+      expect(spyBcryptCompare).toHaveBeenCalledWith(fakePass, expect.stringMatching(/^\$2b\$10\$/));
       expect(result).toBeNull();
     });
 
@@ -938,6 +939,11 @@ describe('BaseAuthService', () => {
       expect(fakeBeforeRegisterCallback).not.toHaveBeenCalled();
       expect(spyLogin).toHaveBeenCalledWith(fakeUser, true);
       expect(result).toEqual({ accessToken, refreshToken: 'fake-refresh' });
+    });
+
+    it('should throw a bad request exception when the body is null', async () => {
+      await expect(service['register'](null)).rejects.toThrow(BadRequestException);
+      expect(model.create).not.toHaveBeenCalled();
     });
 
     it('should only persist the login, password and declared additional fields', async () => {

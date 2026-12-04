@@ -140,7 +140,7 @@ DynamicApiModule.forRoot('mongodb-uri', {
       multiSession?: boolean;                  // v6.1 — one refresh session per device (default: false; planned true in v7)
       maxSessions?: number;                    // v6.1 — max sessions per user with multiSession, LRU eviction (default: 10)
       revokeSessionOnReuse?: boolean;          // v6.1 — revoke a session when its superseded token is replayed (default: false)
-      revokeSessionsOnPasswordChange?: boolean; // v6.1 — revoke all sessions on change-password (default: true with multiSession)
+      revokeSessionsOnPasswordChange?: boolean; // v6.1 — revoke all sessions on a password change (default: true since v6.4)
     },
 
     // Passwordless / OTP Configuration
@@ -340,7 +340,7 @@ Authentication automatically generates **eight endpoints**, plus an optional nin
 
 Register a new user account.
 
-> **Since v6.3.3** — only the login field, the password and the fields declared in `register.additionalFields` are persisted. Any other body property (`role`, `isAdmin`…) is dropped before the document is created, with or without a validation pipe, over HTTP and WebSocket alike. To set such a field at registration, declare it in `additionalFields` or set it yourself in `register.beforeSaveCallback`.
+> **Since v6.4** — only the login field, the password and the fields declared in `register.additionalFields` are persisted. Any other body property (`role`, `isAdmin`…) is dropped before the document is created, with or without a validation pipe, over HTTP and WebSocket alike. To set such a field at registration, declare it in `additionalFields` or set it yourself in `register.beforeSaveCallback`.
 
 **Request Body:**
 ```json
@@ -1222,7 +1222,7 @@ DynamicApiModule.forRoot('mongodb-uri', {
 
 **Note:** By default, `loginField` and `passwordField` are automatically excluded from updates.
 
-**Note (v6.3.3) — enforced server-side:** these exclusions no longer depend on a validation pipe. Whatever the body contains, `PATCH /auth/account` and `auth-update-account` never write the password field, the `refreshTokenField`, `@ProtectedField()` properties, `additionalFieldsToExclude` or the technical keys (`_id`, `id`, `createdAt`, `updatedAt`, `deletedAt`, `isDeleted`, `__v`) — a dotted key such as `'role.name'` is judged on its first segment. The login field is dropped as well, unless a `beforeSaveCallback` is declared: it then receives it in `update` and decides, through what it returns, whether the change is persisted. Every other entity field stays writable by its owner: list the sensitive ones (`role`, `isAdmin`, `credits`…) in `additionalFieldsToExclude` or mark them `@ProtectedField()`.
+**Note (v6.4) — enforced server-side:** these exclusions no longer depend on a validation pipe. Whatever the body contains, `PATCH /auth/account` and `auth-update-account` never write the password field, the `refreshTokenField`, `@ProtectedField()` properties, `additionalFieldsToExclude` or the technical keys (`_id`, `id`, `createdAt`, `updatedAt`, `deletedAt`, `isDeleted`, `__v`) — a dotted key such as `'role.name'` is judged on its first segment. The login field is dropped as well, unless a `beforeSaveCallback` is declared: it then receives it in `update` and decides, through what it returns, whether the change is persisted. Every other entity field stays writable by its owner: list the sensitive ones (`role`, `isAdmin`, `credits`…) in `additionalFieldsToExclude` or mark them `@ProtectedField()`.
 
 **Note (v6.3):** a write that hits a **unique index** (e.g. `beforeSaveCallback` lets the user change `email` and the new address already belongs to another account) answers `409 Conflict` — `email 'taken@example.com' is already used` — exactly like `POST /auth/register`, instead of a `500`. Mongoose `ValidationError`/`CastError` map to `400`/`404` the same way. No option to set: it is the default behavior.
 
@@ -1474,7 +1474,7 @@ Content-Type: application/json
 1. `password.minLength` check on `newPassword` (`400`).
 2. Loads the user behind the access token and compares `currentPassword` with the stored bcrypt hash — `401 Invalid credentials` (the login message, so a wrong guess leaks nothing more than a failed login does). A `401` is also what `validateUser` returns on login, which is why this status was kept over a `400`.
 3. Hashes `newPassword`, calls `beforeSaveCallback`.
-4. Stores the hash. With `refreshToken.revokeSessionsOnPasswordChange` (default `true` when `multiSession` is on), every refresh session of the user is revoked in the same write — exactly like `PATCH /auth/change-password` — so the client should log in again (the current access token stays valid until it expires).
+4. Stores the hash. With `refreshToken.revokeSessionsOnPasswordChange` (default `true` since v6.4), every refresh session of the user is revoked in the same write — exactly like `PATCH /auth/change-password` — so the client should log in again (the current access token stays valid until it expires).
 5. Calls `callback`.
 
 The password is never returned: the response is an empty `204`.
@@ -1917,7 +1917,7 @@ socket.on('auth-register-broadcast', (data) => {
 
 > For full details on room management (`join-rooms`, `leave-rooms`, static vs dynamic rooms), see the [Room-Targeted Broadcasting](./websockets.md#room-targeted-broadcasting) section in the WebSockets documentation.
 >
-> **Security:** by default any authenticated socket can join any room. Restrict who may join `admin-dashboard`-style rooms with the `authorizeRoom` hook of `enableDynamicAPIWebSockets` (since v6.3.3) — see [Authorizing Room Joins](./websockets.md#authorizing-room-joins-authorizeroom).
+> **Security:** by default any authenticated socket can join any room. Restrict who may join `admin-dashboard`-style rooms with the `authorizeRoom` hook of `enableDynamicAPIWebSockets` (since v6.4) — see [Authorizing Room Joins](./websockets.md#authorizing-room-joins-authorizeroom).
 
 ### Client-Side: Listening for Broadcast Events
 
@@ -1979,7 +1979,7 @@ socket.on('admin-logged-in', (data) => {
 
 \* WS events require `useAuth.webSocket: true` to be enabled. Broadcasts work independently via HTTP without it.
 
-> **Since v6.3.3** — `auth-login` always requires the login field and the password in its payload, as plain strings. The access token sent in the socket handshake is never accepted in their place (it used to return a fresh `{ accessToken, refreshToken }` pair without credentials), and a non-string value such as `{ "$ne": null }` is refused with `Unauthorized`.
+> **Since v6.4** — `auth-login` always requires the login field and the password in its payload, as plain strings. The access token sent in the socket handshake is never accepted in their place (it used to return a fresh `{ accessToken, refreshToken }` pair without credentials), and a non-string value such as `{ "$ne": null }` is refused with `Unauthorized`.
 
 ---
 
@@ -2322,7 +2322,7 @@ import { User } from './users/user.entity';
           multiSession: true,
           maxSessions: 10,                    // default
           revokeSessionOnReuse: true,         // default false
-          // revokeSessionsOnPasswordChange defaults to true with multiSession
+          // revokeSessionsOnPasswordChange defaults to true
         },
       },
     }),
@@ -2336,7 +2336,7 @@ export class AppModule {}
 | `multiSession` | `boolean` | `false` | One refresh session per device (`sid` claim) instead of one per user. Enables `POST /auth/logout-all` / `auth-logout-all`. Requires `refreshTokenField`. |
 | `maxSessions` | `number` | `10` | Max concurrent sessions per user. Beyond it, the **least recently used** session (oldest login or refresh) is evicted. |
 | `revokeSessionOnReuse` | `boolean` | `false` | When a superseded refresh token of a session is replayed **outside** `reuseWindowMs` (likely theft), revoke that session — the user's other devices are not affected. Otherwise the replay only gets a `401`. |
-| `revokeSessionsOnPasswordChange` | `boolean` | `true` with `multiSession`, `false` otherwise | `PATCH /auth/change-password` also revokes every refresh session, in the same update as the new password. |
+| `revokeSessionsOnPasswordChange` | `boolean` | `true` (since v6.4 — before: `true` with `multiSession`, `false` otherwise) | `PATCH /auth/change-password` and `PATCH /auth/account/password` also revoke every refresh session, in the same update as the new password, so a stolen refresh token dies with the old password. The client logs in again once its access token expires. Set `false` to keep the sessions alive. |
 
 **What each route does with `multiSession: true`:**
 
@@ -2486,7 +2486,7 @@ type PasswordlessOptions<Entity> = {
   otpExpirationMinutes?: number;
 
   /**
-   * Since v6.3.3 — wrong codes accepted for one issued code. Once reached, the code is locked
+   * Since v6.4 — wrong codes accepted for one issued code. Once reached, the code is locked
    * (401) until a new one is requested, whatever is submitted next — the correct code included.
    * Defaults to 5.
    */
@@ -2603,7 +2603,7 @@ Response:
 { "accessToken": "eyJ...", "refreshToken": "eyJ..." }
 ```
 
-> **Note — attempt limit (since v6.3.3):** every `verify-code` call counts against the issued code, right or wrong. After `maxAttempts` wrong codes (default `5`) the code is locked: `verify-code` answers `401` — `OTP code has expired or does not exist. Please request a new one.` — even for the correct code, until `send-code` issues a new one (which resets the counter). A 6-digit code can therefore no longer be brute-forced within its validity window. Keep `sendCodeRateLimit` / `verifyCodeRateLimit` on top of it to slow down repeated `send-code` calls.
+> **Note — attempt limit (since v6.4):** every `verify-code` call counts against the issued code, right or wrong. After `maxAttempts` wrong codes (default `5`) the code is locked: `verify-code` answers `401` — `OTP code has expired or does not exist. Please request a new one.` — even for the correct code, until `send-code` issues a new one (which resets the counter). A 6-digit code can therefore no longer be brute-forced within its validity window. Keep `sendCodeRateLimit` / `verifyCodeRateLimit` on top of it to slow down repeated `send-code` calls.
 >
 > ```typescript
 > // app.module.ts
@@ -2768,6 +2768,14 @@ export class User extends BaseEntity {
 }
 ```
 
+> **Credentials never leave through generated routes (since v6.4).** If you expose the `useAuth.userEntity` through `DynamicApiModule.forFeature` (a `/users` CRUD), the responses and broadcasts of those routes no longer contain the password field nor the `refreshTokenField` — whatever presenter is used. Nothing to configure. Auth callbacks (`login.callback`, `register.callback`, `beforeSaveCallback`…) still receive the full document. Other sensitive fields remain yours to hide with a presenter.
+>
+> ```typescript
+> // GET /users — User registered through forFeature AND used as useAuth.userEntity
+> // v6.3: [{ "id": "…", "email": "john@example.com", "password": "$2b$10$…", "refreshTokenHash": "{…}" }]
+> // v6.4: [{ "id": "…", "email": "john@example.com" }]
+> ```
+
 ### 3. Password Validation
 
 Set `password.minLength` for the length rule — it applies to `register`, `change-password` and `account/password` alike (see [Password Policy](#password-policy-passwordminlength)). For complexity rules on registration, use class-validator on the entity:
@@ -2864,6 +2872,23 @@ Each `rateLimit`/`*RateLimit` option is independent and optional — set only th
 | `updatePassword.rateLimit` | `PATCH /auth/account/password` ⭐ *v6.3* |
 | `passwordless.sendCodeRateLimit` | `POST /auth/passwordless/send-code` |
 | `passwordless.verifyCodeRateLimit` | `POST /auth/passwordless/verify-code` |
+
+> **WebSocket events are limited too (since v6.4).** When `useAuth.webSocket` is on, `login.rateLimit`, `register.rateLimit`, `refreshToken.rateLimit`, `resetPassword.rateLimit` and `resetPassword.changePasswordRateLimit` also apply to `auth-login`, `auth-register`, `auth-refresh-token`, `auth-reset-password` and `auth-change-password` — otherwise the socket channel would get around the HTTP limit. Beyond the limit the client receives an `exception` event: `{ message: 'Too Many Requests' }`. The socket counters are separate from the HTTP ones, kept per client address and per event in the memory of each instance (not in the `ThrottlerModule` storage); behind a reverse proxy every client shares the proxy address unless the proxy forwards the real one to the socket handshake.
+>
+> ```typescript
+> import { io } from 'socket.io-client';
+>
+> const socket = io('http://localhost:3000');
+>
+> socket.on('exception', (error: { message: string }) => {
+>   if (error.message === 'Too Many Requests') {
+>     console.warn('Too many login attempts, retry later');
+>   }
+> });
+>
+> // With login.rateLimit = { limit: 5, ttl: 60000 }, the 6th emit within a minute is refused
+> socket.emit('auth-login', { email: 'john.doe@example.com', password: 'guess' });
+> ```
 
 > **The throttle check runs before credential validation.** Requests are counted (and can hit `429 Too Many Requests`) regardless of whether the credentials turn out to be valid — exactly what you want for brute-force protection, since it stops the attempt before any password comparison happens.
 

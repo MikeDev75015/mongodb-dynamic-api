@@ -33,6 +33,8 @@ interface DynamicApiGlobalState {
   cachePurge: CachePurgeConfig;
   isAuthEnabled: boolean;
   credentials: Credentials;
+  /** Class name of `useAuth.userEntity` — its password and refresh-token fields are never returned by generated routes. */
+  authUserEntityName: string | undefined;
   jwtSecret: string | undefined;
   jwtExpirationTime: string | number | undefined;
   jwtRefreshTokenExpiresIn: string | number | undefined;

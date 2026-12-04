@@ -692,7 +692,7 @@ socket.emit('join-rooms', { rooms: 'some-room' });
 
 > **Security — read this before using rooms for private data.** Without `authorizeRoom`, **any authenticated socket can join any room** just by naming it in `join-rooms`, and then receives every broadcast targeted at that room. That is fine for public topics (`electronics`, `gadgets`), not for per-user, per-tenant or per-role rooms (`user-<id>`, `tenant-<id>`, `admin-dashboard`). Set `authorizeRoom` as soon as a room carries data not every logged-in user may see.
 
-Since v6.3.3, `enableDynamicAPIWebSockets` accepts an `authorizeRoom` hook, called once per requested room before the socket joins anything.
+Since v6.4, `enableDynamicAPIWebSockets` accepts an `authorizeRoom` hook, called once per requested room before the socket joins anything.
 
 **Signature:**
 

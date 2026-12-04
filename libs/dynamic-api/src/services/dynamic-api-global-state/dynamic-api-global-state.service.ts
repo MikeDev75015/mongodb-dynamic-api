@@ -18,6 +18,7 @@ export class DynamicApiGlobalStateService {
     isGlobalCacheEnabled: true,
     isAuthEnabled: false,
     credentials: null,
+    authUserEntityName: undefined,
     jwtSecret: undefined,
     jwtExpirationTime: undefined,
     jwtRefreshTokenExpiresIn: undefined,
