@@ -167,6 +167,11 @@ function createAuthServiceProvider<Entity extends BaseEntity>(
     protected passwordlessOptions = passwordlessOptions;
     protected updatePasswordOptions = updatePasswordOptions;
     protected passwordMinLength = passwordOptions?.minLength;
+    protected registerBodyFields = (register?.additionalFields ?? []).map(
+      (field) => (typeof field === 'object' ? field.name : field) as keyof Entity,
+    );
+    protected updateAccountExcludedFields = updateAccount?.additionalFieldsToExclude ?? [];
+    protected otpMaxAttempts = passwordlessOptions?.maxAttempts ?? 5;
 
     constructor(
       @InjectModel(

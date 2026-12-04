@@ -146,6 +146,7 @@ DynamicApiModule.forRoot('mongodb-uri', {
     // Passwordless / OTP Configuration
     passwordless?: {
       otpExpirationMinutes?: number;           // OTP validity window in minutes (default: 10)
+      maxAttempts?: number;                    // Wrong codes accepted before the code is locked (default: 5)
       generateCode?: () => string;             // Custom code generator (default: 6-digit numeric)
       sendCodeCallback: (identifier: string, code: string) => Promise<void>; // Required — delivers the OTP
       callback?: (user: Entity, methods: CallbackMethods) => Promise<void>;  // After successful verification
@@ -338,6 +339,8 @@ Authentication automatically generates **eight endpoints**, plus an optional nin
 **POST** `/auth/register`
 
 Register a new user account.
+
+> **Since v6.3.3** — only the login field, the password and the fields declared in `register.additionalFields` are persisted. Any other body property (`role`, `isAdmin`…) is dropped before the document is created, with or without a validation pipe, over HTTP and WebSocket alike. To set such a field at registration, declare it in `additionalFields` or set it yourself in `register.beforeSaveCallback`.
 
 **Request Body:**
 ```json
@@ -1219,6 +1222,8 @@ DynamicApiModule.forRoot('mongodb-uri', {
 
 **Note:** By default, `loginField` and `passwordField` are automatically excluded from updates.
 
+**Note (v6.3.3) — enforced server-side:** these exclusions no longer depend on a validation pipe. Whatever the body contains, `PATCH /auth/account` and `auth-update-account` never write the password field, the `refreshTokenField`, `@ProtectedField()` properties, `additionalFieldsToExclude` or the technical keys (`_id`, `id`, `createdAt`, `updatedAt`, `deletedAt`, `isDeleted`, `__v`) — a dotted key such as `'role.name'` is judged on its first segment. The login field is dropped as well, unless a `beforeSaveCallback` is declared: it then receives it in `update` and decides, through what it returns, whether the change is persisted. Every other entity field stays writable by its owner: list the sensitive ones (`role`, `isAdmin`, `credits`…) in `additionalFieldsToExclude` or mark them `@ProtectedField()`.
+
 **Note (v6.3):** a write that hits a **unique index** (e.g. `beforeSaveCallback` lets the user change `email` and the new address already belongs to another account) answers `409 Conflict` — `email 'taken@example.com' is already used` — exactly like `POST /auth/register`, instead of a `500`. Mongoose `ValidationError`/`CastError` map to `400`/`404` the same way. No option to set: it is the default behavior.
 
 ### Automatic Token Refresh on Update (`refreshTokenOnUpdate`)
@@ -1972,6 +1977,8 @@ socket.on('admin-logged-in', (data) => {
 
 \* WS events require `useAuth.webSocket: true` to be enabled. Broadcasts work independently via HTTP without it.
 
+> **Since v6.3.3** — `auth-login` always requires the login field and the password in its payload, as plain strings. The access token sent in the socket handshake is never accepted in their place (it used to return a fresh `{ accessToken, refreshToken }` pair without credentials), and a non-string value such as `{ "$ne": null }` is refused with `Unauthorized`.
+
 ---
 
 ### Auth Operation Context (`getAuthOperationContext`)
@@ -2477,6 +2484,13 @@ type PasswordlessOptions<Entity> = {
   otpExpirationMinutes?: number;
 
   /**
+   * Since v6.3.3 — wrong codes accepted for one issued code. Once reached, the code is locked
+   * (401) until a new one is requested, whatever is submitted next — the correct code included.
+   * Defaults to 5.
+   */
+  maxAttempts?: number;
+
+  /**
    * Optional custom code generator.
    * Defaults to a random 6-digit numeric string, e.g. "483921".
    */
@@ -2586,6 +2600,33 @@ Response:
 ```json
 { "accessToken": "eyJ...", "refreshToken": "eyJ..." }
 ```
+
+> **Note — attempt limit (since v6.3.3):** every `verify-code` call counts against the issued code, right or wrong. After `maxAttempts` wrong codes (default `5`) the code is locked: `verify-code` answers `401` — `OTP code has expired or does not exist. Please request a new one.` — even for the correct code, until `send-code` issues a new one (which resets the counter). A 6-digit code can therefore no longer be brute-forced within its validity window. Keep `sendCodeRateLimit` / `verifyCodeRateLimit` on top of it to slow down repeated `send-code` calls.
+>
+> ```typescript
+> // app.module.ts
+> import { Module } from '@nestjs/common';
+> import { DynamicApiModule } from 'mongodb-dynamic-api';
+> import { User } from './users/user.entity';
+>
+> @Module({
+>   imports: [
+>     DynamicApiModule.forRoot(process.env.MONGO_DB_URL, {
+>       useAuth: {
+>         userEntity: User,
+>         jwt: { secret: process.env.JWT_SECRET, refreshSecret: process.env.JWT_REFRESH_SECRET },
+>         passwordless: {
+>           maxAttempts: 3, // lock the code after 3 wrong attempts instead of 5
+>           sendCodeCallback: async (email: string, code: string) => {
+>             console.log(`OTP for ${email}: ${code}`);
+>           },
+>         },
+>       },
+>     }),
+>   ],
+> })
+> export class AppModule {}
+> ```
 
 > **Note — OTP storage:** codes are stored in a dedicated `otp_codes` MongoDB collection with a MongoDB TTL index (auto-deleted). No Redis dependency required. A second `send-code` call **replaces** the existing OTP (one active code per identifier at any time).
 

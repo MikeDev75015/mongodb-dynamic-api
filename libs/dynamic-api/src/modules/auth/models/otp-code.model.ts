@@ -15,6 +15,10 @@ export class OtpCode extends Document {
   @Prop({ type: String, required: true })
   hashedCode: string;
 
+  /** Verification attempts made against this code — it is locked once `passwordless.maxAttempts` is reached. */
+  @Prop({ type: Number, default: 0 })
+  attempts: number;
+
   /**
    * MongoDB TTL index — the document is automatically removed
    * when `expiresAt` is reached (expireAfterSeconds: 0).

@@ -794,6 +794,17 @@ describe('BaseAuthService', () => {
       const result = await service['validateUser'](fakeLogin, fakePass);
       expect(result).toEqual({ ...fakeUser, id: fakeUser._id.toString() });
     });
+
+    it.each([
+      ['login', { $ne: null }, fakePass],
+      ['password', fakeLogin, { $ne: null }],
+    ])('should return null without querying if %s is not a string', async (_, login, pass) => {
+      const result = await service['validateUser'](login as string, pass as string);
+
+      expect(model.findOne).not.toHaveBeenCalled();
+      expect(spyBcryptCompare).not.toHaveBeenCalled();
+      expect(result).toBeNull();
+    });
   });
 
   describe('login', () => {
@@ -929,6 +940,16 @@ describe('BaseAuthService', () => {
       expect(result).toEqual({ accessToken, refreshToken: 'fake-refresh' });
     });
 
+    it('should only persist the login, password and declared additional fields', async () => {
+      service['beforeRegisterCallback'] = undefined;
+      service['registerCallback'] = undefined;
+      service['registerBodyFields'] = ['nickname', 'id'];
+      model.create.mockResolvedValueOnce(fakeUser);
+      await service['register']({ ...userToCreate, nickname: 'nick', isAdmin: true, _id: 'forged' } as unknown as Partial<User>);
+
+      expect(model.create).toHaveBeenCalledWith({ ...userToCreate, nickname: 'nick', pass: fakeHash });
+    });
+
     it('should return token and not call registerCallback if it is not defined', async () => {
       service['beforeRegisterCallback'] = undefined;
       service['registerCallback'] = undefined;
@@ -1038,6 +1059,49 @@ describe('BaseAuthService', () => {
       expect(model.updateOne).toHaveBeenCalledWith({ _id: fakeUserId }, { $set: update });
       expect(spyBuildInstance).not.toHaveBeenCalled();
       expect(spyGetAccount).toHaveBeenCalledWith({ id: fakeUserId });
+    });
+
+    it('should drop the fields an account update may never write', async () => {
+      service['beforeUpdateAccountCallback'] = undefined;
+      service['updateAccountCallback'] = undefined;
+      service['refreshTokenField'] = 'refresh' as keyof User;
+      service['updateAccountExcludedFields'] = ['role' as keyof User];
+      await service['updateAccount']({ id: fakeUserId } as User, {
+        ...update,
+        login: 'other@test.co',
+        pass: 'plain',
+        refresh: 'forged',
+        role: 'admin',
+        'role.name': 'admin',
+        _id: 'forged',
+        createdAt: new Date(),
+      } as unknown as Partial<User>);
+
+      expect(model.updateOne).toHaveBeenCalledWith({ _id: fakeUserId }, { $set: update });
+    });
+
+    it('should hand the login field to beforeSaveCallback but never the password', async () => {
+      service['beforeUpdateAccountCallback'] = fakeBeforeUpdateAccountCallback;
+      service['updateAccountCallback'] = undefined;
+      exec.mockResolvedValueOnce(fakeUser).mockResolvedValueOnce(undefined).mockResolvedValueOnce(fakeUser);
+      await service['updateAccount'](
+        { id: fakeUserId } as User,
+        { ...update, login: 'other@test.co', pass: 'plain' } as unknown as Partial<User>,
+      );
+
+      expect(fakeBeforeUpdateAccountCallback).toHaveBeenCalledWith(
+        { ...fakeUser, id: fakeUserId },
+        { update: { ...update, login: 'other@test.co' } },
+        service['callbackMethods'],
+      );
+    });
+
+    it('should write nothing when the update body is null', async () => {
+      service['beforeUpdateAccountCallback'] = undefined;
+      service['updateAccountCallback'] = undefined;
+      await service['updateAccount']({ id: fakeUserId } as User, null);
+
+      expect(model.updateOne).toHaveBeenCalledWith({ _id: fakeUserId }, { $set: {} });
     });
 
     it('should update user and call updateCallback if it is defined', async () => {
@@ -1153,6 +1217,11 @@ describe('BaseAuthService', () => {
   });
 
   describe('resetPassword', () => {
+    it('should throw a bad request exception if email is not a string', async () => {
+      await expect(service['resetPassword']({ $ne: null } as unknown as string)).rejects.toThrow(BadRequestException);
+      expect(resetPasswordCallback).not.toHaveBeenCalled();
+    });
+
     it('should not generate token if resetPasswordOptions is not defined', async () => {
       service['resetPasswordOptions'] = undefined;
       await service['resetPassword'](fakeEmail);
@@ -1259,7 +1328,15 @@ describe('BaseAuthService', () => {
       spyLoggerWarn = vi.spyOn<any, any>(service['logger'], 'warn').mockImplementation(vi.fn());
     });
 
-    it('should throw bad request before verifying the token when newPassword is shorter than passwordMinLength', async () => {
+it.each([
+      ['resetPasswordToken', { $ne: null }, 'new-pass'],
+      ['newPassword', 'token', { $ne: null }],
+    ])('should throw a bad request exception if %s is not a string', async (_, token, password) => {
+      await expect(service['changePassword'](token as string, password as string)).rejects.toThrow(BadRequestException);
+      expect(spyJwtVerify).not.toHaveBeenCalled();
+    });
+
+        it('should throw bad request before verifying the token when newPassword is shorter than passwordMinLength', async () => {
       service['passwordMinLength'] = newPassword.length + 1;
 
       try {
@@ -1637,6 +1714,10 @@ describe('BaseAuthService', () => {
       sendCodeCallback.mockClear();
     });
 
+    it('should throw a bad request exception if identifier is not a string', async () => {
+      await expect(service.sendOtpCode({ $ne: null } as unknown as string)).rejects.toThrow(BadRequestException);
+    });
+
     it('should do nothing if passwordlessOptions is not set', async () => {
       await service.sendOtpCode(identifier);
 
@@ -1746,7 +1827,7 @@ describe('BaseAuthService', () => {
     });
 
     it('should return tokens when OTP is valid and user exists', async () => {
-      otpModel.findOne.mockReturnValue({
+      otpModel.findOneAndUpdate.mockReturnValue({
         exec: vi.fn().mockResolvedValue({ identifier, hashedCode: fakeHash, expiresAt: futureDate }),
       });
       spyBcryptCompare.mockResolvedValue(true);
@@ -1757,30 +1838,46 @@ describe('BaseAuthService', () => {
 
       const result = await serviceWithPasswordless.verifyOtpCode(identifier, plainCode);
 
-      expect(otpModel.findOne).toHaveBeenCalledWith({ identifier });
+      expect(otpModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { identifier, expiresAt: { $gt: expect.any(Date) }, attempts: { $not: { $gte: 5 } } },
+        { $inc: { attempts: 1 } },
+      );
       expect(spyBcryptCompare).toHaveBeenCalledWith(plainCode, fakeHash);
       expect(otpModel.deleteOne).toHaveBeenCalledWith({ identifier });
       expect(result).toHaveProperty('accessToken');
     });
 
     it('should throw UnauthorizedException if OTP doc not found', async () => {
-      otpModel.findOne.mockReturnValue({ exec: vi.fn().mockResolvedValue(null) });
+      otpModel.findOneAndUpdate.mockReturnValue({ exec: vi.fn().mockResolvedValue(null) });
 
       await expect(serviceWithPasswordless.verifyOtpCode(identifier, plainCode))
         .rejects.toThrow(UnauthorizedException);
     });
 
-    it('should throw UnauthorizedException if OTP is expired', async () => {
-      otpModel.findOne.mockReturnValue({
-        exec: vi.fn().mockResolvedValue({ identifier, hashedCode: fakeHash, expiresAt: pastDate }),
-      });
+    it('should count attempts against the configured maxAttempts', async () => {
+      serviceWithPasswordless['otpMaxAttempts'] = 3;
+      otpModel.findOneAndUpdate.mockReturnValue({ exec: vi.fn().mockResolvedValue(null) });
 
       await expect(serviceWithPasswordless.verifyOtpCode(identifier, plainCode))
-        .rejects.toThrow(UnauthorizedException);
+        .rejects.toThrow('OTP code has expired or does not exist. Please request a new one.');
+      expect(otpModel.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ attempts: { $not: { $gte: 3 } } }),
+        { $inc: { attempts: 1 } },
+      );
+      expect(spyBcryptCompare).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['identifier', { $ne: null }, plainCode],
+      ['code', identifier, { $ne: null }],
+    ])('should throw BadRequestException if %s is not a string', async (_, id, code) => {
+      await expect(serviceWithPasswordless.verifyOtpCode(id as string, code as string))
+        .rejects.toThrow(BadRequestException);
+      expect(otpModel.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
     it('should throw UnauthorizedException if code is wrong', async () => {
-      otpModel.findOne.mockReturnValue({
+      otpModel.findOneAndUpdate.mockReturnValue({
         exec: vi.fn().mockResolvedValue({ identifier, hashedCode: fakeHash, expiresAt: futureDate }),
       });
       spyBcryptCompare.mockResolvedValue(false);
@@ -1790,7 +1887,7 @@ describe('BaseAuthService', () => {
     });
 
     it('should throw UnauthorizedException if user not found', async () => {
-      otpModel.findOne.mockReturnValue({
+      otpModel.findOneAndUpdate.mockReturnValue({
         exec: vi.fn().mockResolvedValue({ identifier, hashedCode: fakeHash, expiresAt: futureDate }),
       });
       spyBcryptCompare.mockResolvedValue(true);
@@ -1804,7 +1901,7 @@ describe('BaseAuthService', () => {
       const verifyCallback = vi.fn().mockResolvedValue(undefined);
       serviceWithPasswordless['passwordlessOptions'].callback = verifyCallback;
 
-      otpModel.findOne.mockReturnValue({
+      otpModel.findOneAndUpdate.mockReturnValue({
         exec: vi.fn().mockResolvedValue({ identifier, hashedCode: fakeHash, expiresAt: futureDate }),
       });
       spyBcryptCompare.mockResolvedValue(true);

@@ -10,6 +10,7 @@ import {
   RefreshSessionStore,
 } from '../../../helpers/refresh-session.store';
 import { MongoDBDynamicApiLogger } from '../../../logger/mongo-dynamic-api.logger';
+import { baseEntityKeysToExclude, getProtectedFieldKeys } from '../../../mixins/entity-body.mixin';
 import { BaseEntity } from '../../../models';
 import { BaseService } from '../../../services/base/base.service';
 import { BcryptService } from '../../../services/bcrypt/bcrypt.service';
@@ -47,6 +48,9 @@ interface ResetPasswordTokenPayload {
   pwd?: string;
 }
 
+/** Failed `verifyOtpCode` attempts allowed per issued code when `passwordless.maxAttempts` is unset. */
+const DEFAULT_OTP_MAX_ATTEMPTS = 5;
+
 export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseService<Entity> {
   protected entity: Type<Entity>;
   protected loginField = 'email' as keyof Entity;
@@ -65,6 +69,19 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   protected updatePasswordOptions: UpdatePasswordOptions<Entity> | undefined;
   /** `password.minLength` — enforced on register, change-password and account/password when set. */
   protected passwordMinLength: number | undefined;
+
+  /**
+   * Body properties `register` accepts besides the login and password fields — the names declared
+   * in `register.additionalFields`. Anything else is dropped before the document is created, so a
+   * client can never set a field (role, flags…) the app did not open, even without a validation pipe.
+   */
+  protected registerBodyFields: (keyof Entity)[] = [];
+
+  /** `updateAccount.additionalFieldsToExclude` — dropped from the update body, with or without a validation pipe. */
+  protected updateAccountExcludedFields: (keyof Entity)[] = [];
+
+  /** `passwordless.maxAttempts` — wrong codes accepted before an issued OTP is locked. */
+  protected otpMaxAttempts = DEFAULT_OTP_MAX_ATTEMPTS;
 
   /** refreshTokenOnUpdate */
   protected refreshTokenOnUpdate = false;
@@ -115,6 +132,12 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   protected async validateUser(login: string, pass: string): Promise<Entity> {
     this.logger.debug('Validating user', { login, pass: !!pass });
     this.verifyArguments(login, pass);
+
+    // Credentials must be plain strings: an object would reach the query as a MongoDB operator
+    // (`{ $ne: null }`, `{ $regex: … }`) and match an account the caller never named.
+    if (typeof login !== 'string' || typeof pass !== 'string') {
+      return null;
+    }
 
     // @ts-ignore
     const user = await this.model.findOne({ [this.loginField]: login }).lean<Entity>().exec();
@@ -173,6 +196,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   protected async register(userToCreate: Partial<Entity>) {
     this.logger.debug('Registering user', { userToCreate });
     this.verifyArguments(userToCreate);
+    userToCreate = this.pickRegisterFields(userToCreate);
     this.checkFieldsValidity(userToCreate);
 
     try {
@@ -225,6 +249,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
     const { id } = user;
     this.logger.debug('Updating account', { userId: id, update });
     this.verifyArguments(id, update);
+    update = this.stripUpdateAccountFields(update, !!this.beforeUpdateAccountCallback);
 
     if (this.beforeUpdateAccountCallback) {
       const user = await this.model.findOne({ _id: id }).lean<Entity>().exec();
@@ -276,6 +301,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   protected async resetPassword(email: string) {
     this.logger.debug('Resetting password', { email });
     this.verifyArguments(email);
+    this.assertStrings(email);
 
     if (!this.resetPasswordOptions) {
       return;
@@ -325,6 +351,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   protected async changePassword(resetPasswordToken: string, newPassword: string) {
     this.logger.debug('Changing password', { resetPasswordToken: !!resetPasswordToken, newPassword: !!newPassword });
     this.verifyArguments(resetPasswordToken, newPassword);
+    this.assertStrings(resetPasswordToken, newPassword);
     this.assertPasswordMinLength(newPassword, 'newPassword');
 
     const invalidTokenMessage = 'Invalid reset password token. Please redo the reset password process.';
@@ -696,6 +723,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   async sendOtpCode(identifier: string): Promise<void> {
     this.logger.debug('Sending OTP code', { identifier });
     this.verifyArguments(identifier);
+    this.assertStrings(identifier);
 
     if (!this.passwordlessOptions) {
       return;
@@ -709,7 +737,8 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
 
     await this.otpModel.findOneAndUpdate(
       { identifier },
-      { identifier, hashedCode, expiresAt },
+      // A new code starts with a clean attempt counter.
+      { identifier, hashedCode, expiresAt, attempts: 0 },
       { upsert: true, new: true },
     ).exec();
 
@@ -719,10 +748,17 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   async verifyOtpCode(identifier: string, code: string): Promise<import('../interfaces').LoginResponse> {
     this.logger.debug('Verifying OTP code', { identifier });
     this.verifyArguments(identifier, code);
+    this.assertStrings(identifier, code);
 
-    const otpDoc = await this.otpModel.findOne({ identifier }).exec();
+    // Counts the attempt atomically before the code is compared, so parallel guesses cannot
+    // outrun the cap: once `otpMaxAttempts` is reached the code is dead until a new one is sent.
+    // `$not $gte` (rather than `$lt`) keeps codes issued before the counter existed usable.
+    const otpDoc = await this.otpModel.findOneAndUpdate(
+      { identifier, expiresAt: { $gt: new Date() }, attempts: { $not: { $gte: this.otpMaxAttempts } } },
+      { $inc: { attempts: 1 } },
+    ).exec();
 
-    if (!otpDoc || otpDoc.expiresAt <= new Date()) {
+    if (!otpDoc) {
       throw new UnauthorizedException('OTP code has expired or does not exist. Please request a new one.');
     }
 
@@ -872,6 +908,45 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
       ),
       {} as Entity,
     ));
+  }
+
+  /** Keeps only the properties `register` is allowed to persist: login, password, `registerBodyFields`. */
+  private pickRegisterFields(body: Partial<Entity>): Partial<Entity> {
+    const allowed = [this.loginField, this.passwordField, ...this.registerBodyFields];
+
+    return allowed.reduce<Partial<Entity>>(
+      (acc, field) => (body?.[field] === undefined ? acc : { ...acc, [field]: body[field] }),
+      {},
+    );
+  }
+
+  /**
+   * Drops from an account update every property the caller may never write: technical keys, the
+   * password/refresh-token fields, `@ProtectedField()` ones and `additionalFieldsToExclude`.
+   * The login field is dropped too unless `keepLoginField` — set when a `beforeSaveCallback` is
+   * there to decide whether a login change goes through (it returns what is persisted).
+   * A dotted key (`'profile.role'`) is judged on its first segment.
+   */
+  private stripUpdateAccountFields(update: Partial<Entity>, keepLoginField: boolean): Partial<Entity> {
+    const excluded = new Set<string>([
+      ...baseEntityKeysToExclude<Entity>(),
+      ...getProtectedFieldKeys(this.entity),
+      ...(keepLoginField ? [] : [this.loginField]),
+      this.passwordField,
+      ...(this.refreshTokenField ? [this.refreshTokenField] : []),
+      ...this.updateAccountExcludedFields,
+    ].map(String));
+
+    return Object.fromEntries(
+      Object.entries(update ?? {}).filter(([key]) => !excluded.has(key.split('.')[0])),
+    ) as Partial<Entity>;
+  }
+
+  /** 400 unless every value is a string — an object would be read as a MongoDB operator by a query. */
+  private assertStrings(...values: unknown[]): void {
+    if (values.some((value) => typeof value !== 'string')) {
+      throw new BadRequestException('Invalid or missing argument');
+    }
   }
 
   private checkFieldsValidity(userToCreate: Partial<Entity>): void {

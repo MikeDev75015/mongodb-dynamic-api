@@ -265,6 +265,20 @@ describe('AuthGatewayMixin', () => {
       expect(service.login).not.toHaveBeenCalled();
     });
 
+    it('should not trade the user already attached to the socket for tokens when credentials are missing', async () => {
+      const AuthGateway = AuthGatewayMixin(
+        TestEntity,
+        { ...login, abilityPredicate: undefined },
+      );
+      gateway = new AuthGateway(service, jwtService);
+      socket.user = fakeUser;
+
+      await expect(gateway.login(socket, {})).rejects.toThrow(new WsException('Unauthorized'));
+
+      expect(service.validateUser).not.toHaveBeenCalled();
+      expect(service.login).not.toHaveBeenCalled();
+    });
+
     it('should throw Access denied error if user does not have permission to login', async () => {
       const AuthGateway = AuthGatewayMixin(
         TestEntity,

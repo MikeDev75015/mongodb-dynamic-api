@@ -258,13 +258,17 @@ function AuthGatewayMixin<Entity extends BaseEntity>(
       @ConnectedSocket() socket: ExtendedSocket<Entity>,
       @MessageBody() { [loginField]: login, [passwordField]: password }: AuthSocketLoginDto,
     ) {
-      if (login && password) {
-        socket.user = await this.service.validateUser(login as string, password as string);
-      }
+      // Credentials are mandatory: the user a handshake token already put on the socket must never
+      // stand in for them, or any access token could be traded for a fresh access + refresh pair.
+      const user = login && password
+        ? await this.service.validateUser(login as string, password as string)
+        : null;
 
-      if (!socket.user) {
+      if (!user) {
         throw new WsException('Unauthorized');
       }
+
+      socket.user = user;
 
       if (loginAbilityPredicate && !loginAbilityPredicate(socket.user)) {
         throw new WsException('Access denied');

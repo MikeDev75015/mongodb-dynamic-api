@@ -150,6 +150,51 @@ describe('DynamicApiModule forRoot - useAuth with passwordless options (e2e)', (
       expect(status).toBe(401);
     });
 
+    it('should lock the code after 5 wrong attempts, the right code included', async () => {
+      await server.post('/auth/passwordless/send-code', { identifier: user.email });
+      const wrongCode = capturedCode === '000000' ? '111111' : '000000';
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const { status } = await server.post('/auth/passwordless/verify-code', { identifier: user.email, code: wrongCode });
+        expect(status).toBe(401);
+      }
+
+      const { status, body } = await server.post(
+        '/auth/passwordless/verify-code',
+        { identifier: user.email, code: capturedCode },
+      );
+
+      expect(status).toBe(401);
+      expect(body.message).toBe('OTP code has expired or does not exist. Please request a new one.');
+    });
+
+    it('should accept a new code after the previous one was locked', async () => {
+      await server.post('/auth/passwordless/send-code', { identifier: user.email });
+      const wrongCode = capturedCode === '000000' ? '111111' : '000000';
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await server.post('/auth/passwordless/verify-code', { identifier: user.email, code: wrongCode });
+      }
+
+      await server.post('/auth/passwordless/send-code', { identifier: user.email });
+      const { status } = await server.post(
+        '/auth/passwordless/verify-code',
+        { identifier: user.email, code: capturedCode },
+      );
+
+      expect(status).toBe(200);
+    });
+
+    it('should return 400 when identifier is a MongoDB operator instead of a string', async () => {
+      await server.post('/auth/passwordless/send-code', { identifier: user.email });
+
+      const { status } = await server.post(
+        '/auth/passwordless/verify-code',
+        { identifier: { $ne: null }, code: capturedCode },
+      );
+
+      expect(status).toBe(400);
+    });
+
     it('should return 200 with accessToken and refreshToken on valid code', async () => {
       await server.post('/auth/passwordless/send-code', { identifier: user.email });
 

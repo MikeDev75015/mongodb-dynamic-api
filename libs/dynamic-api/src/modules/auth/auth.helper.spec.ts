@@ -415,6 +415,30 @@ describe('AuthHelper', () => {
         authService = new AuthService(model, jwtService, bcryptService);
       });
 
+      it('should expose the register additional field names, the excluded update fields and the OTP attempt cap', () => {
+        const withOptions = createAuthServiceProvider<UserEntity>(
+          UserEntity,
+          {
+            loginOptions: { loginField, passwordField },
+            register: { additionalFields: ['nickname', { name: 'login', required: true }] },
+            updateAccount: { additionalFieldsToExclude: ['nickname'] },
+            passwordlessOptions: { sendCodeCallback: vi.fn(), maxAttempts: 3 },
+          },
+        );
+        const configured = new withOptions.useClass(model, jwtService, bcryptService);
+        const defaults = new (createAuthServiceProvider<UserEntity>(
+          UserEntity,
+          { loginOptions: { loginField, passwordField } },
+        ).useClass)(model, jwtService, bcryptService);
+
+        expect(configured).toHaveProperty('registerBodyFields', ['nickname', 'login']);
+        expect(configured).toHaveProperty('updateAccountExcludedFields', ['nickname']);
+        expect(configured).toHaveProperty('otpMaxAttempts', 3);
+        expect(defaults).toHaveProperty('registerBodyFields', []);
+        expect(defaults).toHaveProperty('updateAccountExcludedFields', []);
+        expect(defaults).toHaveProperty('otpMaxAttempts', 5);
+      });
+
       it(
         'should have additionalRequestFields, loginField, passwordField, registerCallback, loginCallback and resetPasswordOptions properties',
         () => {

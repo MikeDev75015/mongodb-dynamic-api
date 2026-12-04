@@ -261,6 +261,12 @@ type PasswordlessOptions<Entity extends BaseEntity = any> = {
    */
   otpExpirationMinutes?: number;
   /**
+   * Since v6.3.3 — wrong codes accepted for one issued code. Once reached, the code is locked
+   * (`401`) until a new one is requested, whatever is submitted next — the correct code included.
+   * Defaults to 5.
+   */
+  maxAttempts?: number;
+  /**
    * Optional custom code generator.
    * Defaults to a random 6-digit numeric string: "123456".
    */
