@@ -1,4 +1,4 @@
-import { CustomSocketEventConfig, ExtendedSocket } from '../interfaces';
+import { CustomSocketEventConfig, ExtendedSocket, RoomAuthorizer } from '../interfaces';
 
 /**
  * Static store for WebSocket configuration values.
@@ -10,6 +10,7 @@ export class DynamicApiWsConfigStore {
   static customEvents: CustomSocketEventConfig[] = [];
   static debug = false;
   static jwtSecret: string | undefined;
+  static authorizeRoom: RoomAuthorizer | undefined;
   private static rejectInvalidTokenValue = true;
 
   static get rejectInvalidToken(): boolean {
@@ -26,6 +27,7 @@ export class DynamicApiWsConfigStore {
     this.customEvents = [];
     this.debug = false;
     this.jwtSecret = undefined;
+    this.authorizeRoom = undefined;
     this.rejectInvalidToken = true;
   }
 }

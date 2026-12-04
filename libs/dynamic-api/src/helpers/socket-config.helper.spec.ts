@@ -62,9 +62,18 @@ describe('SocketConfigHelper', () => {
     });
 
     it.each([
-      [undefined, true],
-      [false, false],
+      ['a hook', () => true],
+      ['nothing', undefined],
+    ])('should store authorizeRoom (%s) in the config store', (_, authorizeRoom) => {
+      enableDynamicAPIWebSockets(fakeApp, { authorizeRoom });
+
+      expect(DynamicApiWsConfigStore.authorizeRoom).toBe(authorizeRoom);
+    });
+
+    it.each([
       [true, true],
+      [false, false],
+      [undefined, true],
     ])('should store rejectInvalidToken=%s as %s in the config store', (rejectInvalidToken, expected) => {
       enableDynamicAPIWebSockets(fakeApp, { rejectInvalidToken });
 

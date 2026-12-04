@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import type { Mocked } from 'vitest';
 import { createMock } from '@test-helpers';
+import { WsException } from '@nestjs/websockets';
 import { Server } from 'socket.io';
 import { DynamicAPIWsExceptionFilter } from '../filters';
 import { JwtSocketGuard } from '../guards';
@@ -99,7 +100,79 @@ describe('createDynamicApiBroadcastGateway', () => {
     });
   });
 
+  describe('joinRooms authorization', () => {
+    afterEach(() => {
+      DynamicApiWsConfigStore.reset();
+    });
+
+    it.each([
+      ['a missing body', undefined],
+      ['missing rooms', {}],
+      ['an empty list', { rooms: [] }],
+      ['an empty room name', { rooms: '' }],
+      ['a non-string room', { rooms: ['room-a', { $ne: null }] }],
+    ])('should refuse %s', async (_, body) => {
+      const GatewayClass = createDynamicApiBroadcastGateway();
+      const gateway = new GatewayClass(mockBroadcastService);
+      const mockSocket = { join: vi.fn() } as unknown as ExtendedSocket;
+
+      await expect(gateway.joinRooms(mockSocket, body as { rooms: string[] }))
+        .rejects.toThrow(new WsException('Invalid rooms'));
+      expect(mockSocket.join).not.toHaveBeenCalled();
+    });
+
+    it('should join every room when authorizeRoom allows them all', async () => {
+      const authorizeRoom = vi.fn().mockResolvedValueOnce(true).mockReturnValueOnce(true);
+      DynamicApiWsConfigStore.authorizeRoom = authorizeRoom;
+      const GatewayClass = createDynamicApiBroadcastGateway();
+      const gateway = new GatewayClass(mockBroadcastService);
+      const user = { id: 'user-1' };
+      const mockSocket = { join: vi.fn(), user } as unknown as ExtendedSocket;
+
+      const result = await gateway.joinRooms(mockSocket, { rooms: ['room-a', 'room-b'] });
+
+      expect(authorizeRoom).toHaveBeenCalledWith(user, 'room-a', mockSocket);
+      expect(authorizeRoom).toHaveBeenCalledWith(user, 'room-b', mockSocket);
+      expect(mockSocket.join).toHaveBeenCalledTimes(2);
+      expect(result).toEqual({ event: 'join-rooms', data: ['room-a', 'room-b'] });
+    });
+
+    it('should join no room at all when authorizeRoom refuses one of them', async () => {
+      DynamicApiWsConfigStore.authorizeRoom = (_user, room) => room === 'room-a';
+      const GatewayClass = createDynamicApiBroadcastGateway();
+      const gateway = new GatewayClass(mockBroadcastService);
+      const mockSocket = { join: vi.fn(), user: { id: 'user-1' } } as unknown as ExtendedSocket;
+
+      await expect(gateway.joinRooms(mockSocket, { rooms: ['room-a', 'room-b'] }))
+        .rejects.toThrow(new WsException('Access denied'));
+      expect(mockSocket.join).not.toHaveBeenCalled();
+    });
+  });
+
   describe('leaveRooms', () => {
+    it('should refuse an invalid room list', () => {
+      const GatewayClass = createDynamicApiBroadcastGateway();
+      const gateway = new GatewayClass(mockBroadcastService);
+      const mockSocket = { leave: vi.fn() } as unknown as ExtendedSocket;
+
+      expect(() => gateway.leaveRooms(mockSocket, undefined)).toThrow(new WsException('Invalid rooms'));
+      expect(mockSocket.leave).not.toHaveBeenCalled();
+    });
+
+    it('should leave rooms without consulting authorizeRoom', () => {
+      const authorizeRoom = vi.fn();
+      DynamicApiWsConfigStore.authorizeRoom = authorizeRoom;
+      const GatewayClass = createDynamicApiBroadcastGateway();
+      const gateway = new GatewayClass(mockBroadcastService);
+      const mockSocket = { leave: vi.fn() } as unknown as ExtendedSocket;
+
+      gateway.leaveRooms(mockSocket, { rooms: 'room-a' });
+
+      expect(authorizeRoom).not.toHaveBeenCalled();
+      expect(mockSocket.leave).toHaveBeenCalledWith('room-a');
+      DynamicApiWsConfigStore.reset();
+    });
+
     it('should be protected by JwtSocketGuard', () => {
       const GatewayClass = createDynamicApiBroadcastGateway();
       const guards: any[] = Reflect.getMetadata('__guards__', GatewayClass.prototype.leaveRooms);
@@ -145,14 +218,14 @@ describe('createDynamicApiBroadcastGateway', () => {
       DynamicApiWsConfigStore.reset();
     });
 
-    it('should log joinRooms when debug is true', () => {
+    it('should log joinRooms when debug is true', async () => {
       DynamicApiWsConfigStore.debug = true;
       const GatewayClass = createDynamicApiBroadcastGateway();
       const gateway = new GatewayClass(mockBroadcastService);
       const spyLog = vi.spyOn(gateway['logger'], 'log').mockImplementation(() => {});
       const mockSocket = { id: 'sock-1', join: vi.fn() } as unknown as ExtendedSocket;
 
-      gateway.joinRooms(mockSocket, { rooms: ['room-x'] });
+      await gateway.joinRooms(mockSocket, { rooms: ['room-x'] });
 
       expect(spyLog).toHaveBeenCalledWith(
         expect.stringContaining('[WS] joinRooms'),
@@ -173,14 +246,14 @@ describe('createDynamicApiBroadcastGateway', () => {
       );
     });
 
-    it('should not log joinRooms when debug is false', () => {
+    it('should not log joinRooms when debug is false', async () => {
       DynamicApiWsConfigStore.debug = false;
       const GatewayClass = createDynamicApiBroadcastGateway();
       const gateway = new GatewayClass(mockBroadcastService);
       const spyLog = vi.spyOn(gateway['logger'], 'log').mockImplementation(() => {});
       const mockSocket = { id: 'sock-3', join: vi.fn() } as unknown as ExtendedSocket;
 
-      gateway.joinRooms(mockSocket, { rooms: ['room-x'] });
+      await gateway.joinRooms(mockSocket, { rooms: ['room-x'] });
 
       expect(spyLog).not.toHaveBeenCalled();
     });

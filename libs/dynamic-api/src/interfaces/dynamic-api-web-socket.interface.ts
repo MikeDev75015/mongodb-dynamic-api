@@ -67,6 +67,25 @@ interface CustomSocketEventConfig<User = unknown> {
 }
 
 /**
+ * Decides whether an authenticated socket may join `room` through the `join-rooms` event.
+ * Receives the user decoded from the socket's access token, the requested room and the socket.
+ * Return `true` to allow, `false` to refuse (the whole `join-rooms` request is then rejected).
+ *
+ * @example
+ * ```typescript
+ * import { RoomAuthorizer } from 'mongodb-dynamic-api';
+ *
+ * const authorizeRoom: RoomAuthorizer<{ id: string; isAdmin?: boolean }> = (user, room) =>
+ *   room === `user-${user.id}` || (room === 'admin-dashboard' && user.isAdmin === true);
+ * ```
+ */
+type RoomAuthorizer<User = unknown> = (
+  user: User,
+  room: string,
+  socket: ExtendedSocket,
+) => boolean | Promise<boolean>;
+
+/**
  * Options object accepted by the new `enableDynamicAPIWebSockets(app, options)` overload.
  */
 interface DynamicApiWebSocketSetupOptions {
@@ -135,6 +154,24 @@ interface DynamicApiWebSocketSetupOptions {
    * ```
    */
   rejectInvalidToken?: boolean;
+  /**
+   * Since v6.3.3 — authorizes each room an authenticated socket asks to join with `join-rooms`.
+   * Without it, any authenticated socket can join any room and therefore receive every
+   * room-targeted broadcast: set it as soon as rooms carry per-user, per-tenant or per-role data.
+   * If one requested room is refused, no room is joined and the client receives an `exception`
+   * event (`{ message: 'Access denied' }`). `leave-rooms` is never restricted.
+   *
+   * @example
+   * ```typescript
+   * import { enableDynamicAPIWebSockets } from 'mongodb-dynamic-api';
+   *
+   * enableDynamicAPIWebSockets(app, {
+   *   authorizeRoom: (user: { id: string; isAdmin?: boolean }, room) =>
+   *     room === `user-${user.id}` || (room === 'admin-dashboard' && user.isAdmin === true),
+   * });
+   * ```
+   */
+  authorizeRoom?: RoomAuthorizer;
 }
 
 /**
@@ -154,5 +191,6 @@ export type {
   ExtendedSocket,
   GatewayOptions,
   GatewayResponse,
+  RoomAuthorizer,
   SocketUnauthorizedPayload,
 };

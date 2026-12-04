@@ -1916,6 +1916,8 @@ socket.on('auth-register-broadcast', (data) => {
 ```
 
 > For full details on room management (`join-rooms`, `leave-rooms`, static vs dynamic rooms), see the [Room-Targeted Broadcasting](./websockets.md#room-targeted-broadcasting) section in the WebSockets documentation.
+>
+> **Security:** by default any authenticated socket can join any room. Restrict who may join `admin-dashboard`-style rooms with the `authorizeRoom` hook of `enableDynamicAPIWebSockets` (since v6.3.3) — see [Authorizing Room Joins](./websockets.md#authorizing-room-joins-authorizeroom).
 
 ### Client-Side: Listening for Broadcast Events
 

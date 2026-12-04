@@ -50,6 +50,7 @@ function enableDynamicAPIWebSockets(app: INestApplication, options?: DynamicApiW
   DynamicApiWsConfigStore.customEvents = resolvedOptions.customEvents ?? [];
   DynamicApiWsConfigStore.debug = resolvedOptions.debug ?? false;
   DynamicApiWsConfigStore.rejectInvalidToken = resolvedOptions.rejectInvalidToken ?? true;
+  DynamicApiWsConfigStore.authorizeRoom = resolvedOptions.authorizeRoom;
 
   // Read jwtSecret from global state (may be undefined when auth is not configured)
   DynamicApiWsConfigStore.jwtSecret = DynamicApiGlobalStateService.getValue('jwtSecret');

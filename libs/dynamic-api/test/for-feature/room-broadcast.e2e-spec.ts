@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Prop, Schema } from '@nestjs/mongoose';
 import mongoose, { Connection } from 'mongoose';
 import { BaseEntity, DynamicApiModule } from '../../src';
+import { DynamicApiWsConfigStore } from '../../src/helpers/ws-config.store';
 import {
   closeTestingApp,
   handleSocketBroadcast,
@@ -21,6 +22,7 @@ describe('DynamicApiModule forFeature - Room-targeted Broadcast (e2e)', () => {
   });
 
   afterEach(async () => {
+    DynamicApiWsConfigStore.authorizeRoom = undefined;
     await closeTestingApp(mongoose.connections);
   });
 
@@ -164,6 +166,66 @@ describe('DynamicApiModule forFeature - Room-targeted Broadcast (e2e)', () => {
       );
 
       expect(response).toEqual(['room-a', 'room-b']);
+    });
+  });
+
+  describe('join-rooms payload', () => {
+    it.each([
+      ['an empty list', { rooms: [] }],
+      ['a non-string room', { rooms: [STATIC_ROOM, { $ne: null }] }],
+      ['no rooms property', {}],
+    ])('should throw Invalid rooms for %s', async (_, payload) => {
+      await server.emit('join-rooms', payload, { accessToken });
+
+      expect(handleSocketException).toHaveBeenCalledTimes(1);
+      expect(handleSocketException).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid rooms' }));
+    });
+  });
+
+  describe('join-rooms with authorizeRoom', () => {
+    beforeEach(() => {
+      // Same hook as `enableDynamicAPIWebSockets(app, { authorizeRoom })` stores.
+      DynamicApiWsConfigStore.authorizeRoom = (user: { email?: string }, room) =>
+        room === STATIC_ROOM || room === `mailbox-${user.email}`;
+    });
+
+    it('should join the rooms the hook allows, with the user decoded from the token', async () => {
+      const response = await server.emit<{ rooms: string[] }, string[]>(
+        'join-rooms',
+        { rooms: [STATIC_ROOM, 'mailbox-room-user@test.co'] },
+        { accessToken },
+      );
+
+      expect(handleSocketException).not.toHaveBeenCalled();
+      expect(response).toEqual([STATIC_ROOM, 'mailbox-room-user@test.co']);
+    });
+
+    it('should throw Access denied when one requested room is refused', async () => {
+      await server.emit('join-rooms', { rooms: [STATIC_ROOM, 'mailbox-someone-else@test.co'] }, { accessToken });
+
+      expect(handleSocketException).toHaveBeenCalledTimes(1);
+      expect(handleSocketException).toHaveBeenCalledWith(expect.objectContaining({ message: 'Access denied' }));
+    });
+
+    it('should not deliver a room broadcast to a socket whose join was refused', async () => {
+      DynamicApiWsConfigStore.authorizeRoom = () => false;
+
+      await expect(server.emitWithRoomsBroadcast(
+        'create-one-rb-item',
+        { name: 'guarded', category: 'gadgets' },
+        { accessToken },
+        { receiverAccessToken: accessToken, rooms: STATIC_ROOM, broadcastEvent: 'create-one-rb-item' },
+      )).rejects.toThrow('join-rooms failed');
+    });
+
+    it('should still let a socket leave any room', async () => {
+      const response = await server.emit<{ rooms: string }, string[]>(
+        'leave-rooms',
+        { rooms: 'mailbox-someone-else@test.co' },
+        { accessToken },
+      );
+
+      expect(response).toEqual(['mailbox-someone-else@test.co']);
     });
   });
 
