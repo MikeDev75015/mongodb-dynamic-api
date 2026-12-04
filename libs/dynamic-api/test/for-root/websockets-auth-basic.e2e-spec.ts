@@ -250,6 +250,7 @@ describe('DynamicApiModule forRoot - Websockets Authentication Basic (e2e)', () 
             passwordField: 'password',
           },
           isAuthEnabled: true,
+          authUserEntityName: 'BasicUserEntity',
           jwtExpirationTime: '3s',
           jwtRefreshTokenExpiresIn: '7d',
           jwtRefreshSecret: 'e2e-jwt-refresh-secret',

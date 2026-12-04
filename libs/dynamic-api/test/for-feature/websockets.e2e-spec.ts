@@ -157,6 +157,10 @@ describe('DynamicApiModule forFeature - Websockets (e2e)', () => {
           login: {
             additionalFields: ['isAdmin'],
           },
+          // register only keeps the declared fields: isAdmin must be opted in for these fixtures
+          register: {
+            additionalFields: ['isAdmin'],
+          },
           webSocket: true,
         },
       },
