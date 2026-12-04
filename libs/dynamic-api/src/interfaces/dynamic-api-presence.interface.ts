@@ -49,6 +49,14 @@ interface PresenceRegisterOptions {
    * @default true
    */
   enableGateway?: boolean;
+  /**
+   * Since v6.4 — restricts presence data to authenticated clients: `GET /presence` requires a
+   * valid access token (it is public otherwise) and `user:online` / `user:offline` are only
+   * emitted to authenticated sockets (to every connected socket otherwise). Requires `useAuth`.
+   * Recommended whenever user ids are not meant to be public.
+   * @default false
+   */
+  authenticatedOnly?: boolean;
 }
 
 /** Shape of the payload emitted on `user:online` / `user:offline` events. */

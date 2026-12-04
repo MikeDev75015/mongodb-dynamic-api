@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
+import { DYNAMIC_API_AUTHENTICATED_ROOM } from '../../helpers/authenticated-room.constant';
 import { createPresenceGateway } from './presence.gateway';
 import { DynamicApiWsConfigStore } from '../../helpers/ws-config.store';
 
@@ -219,6 +220,25 @@ describe('createPresenceGateway', () => {
       disconnectCb!();
 
       expect(spyDisconnect).toHaveBeenCalledWith(mockServer, 'user-1', 'sock-1');
+    });
+  });
+
+  describe('authenticatedOnly', () => {
+    it('should emit presence events to the authenticated room only', async () => {
+      const roomEmit = vi.fn();
+      const server = { on: vi.fn(), emit: vi.fn(), to: vi.fn().mockReturnValue({ emit: roomEmit }) };
+      const GatewayClass = createPresenceGateway({}, true);
+      const restricted = new GatewayClass(mockPresenceAdapter as never);
+
+      restricted.onSocketConnection(server as never, { id: 'sock-1', user: { id: 'user-1' }, on: vi.fn() } as never);
+      await new Promise((r) => setTimeout(r, 10));
+      restricted.onSocketDisconnect(server as never, 'user-1', 'sock-1');
+      await new Promise((r) => setTimeout(r, 10));
+
+      expect(server.to).toHaveBeenCalledWith(DYNAMIC_API_AUTHENTICATED_ROOM);
+      expect(roomEmit).toHaveBeenCalledWith('user:online', { userId: 'user-1' });
+      expect(roomEmit).toHaveBeenCalledWith('user:offline', { userId: 'user-1' });
+      expect(server.emit).not.toHaveBeenCalled();
     });
   });
 

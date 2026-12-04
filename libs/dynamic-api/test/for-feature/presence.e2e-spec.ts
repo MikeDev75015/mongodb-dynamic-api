@@ -107,6 +107,7 @@ describe('DynamicApiPresenceModule (e2e)', () => {
   async function initPresenceApp(
     enableController = false,
     enableGateway = true,
+    authenticatedOnly = false,
   ): Promise<INestApplication> {
     const uri = process.env.MONGO_DB_URL!;
 
@@ -124,6 +125,7 @@ describe('DynamicApiPresenceModule (e2e)', () => {
           adapter: 'memory',
           enableController,
           enableGateway,
+          authenticatedOnly,
         }),
       ],
     }).compile();
@@ -269,6 +271,44 @@ describe('DynamicApiPresenceModule (e2e)', () => {
     ).body?.onlineUserIds ?? [];
 
     expect(onlineIds).toEqual([]);
+  });
+
+  describe('authenticatedOnly: true', () => {
+    it('GET /presence should answer 401 without an access token and 200 with one', async () => {
+      await initPresenceApp(true, true, true);
+      accessToken = await registerAndLogin();
+
+      const anonymous = await server.get('/presence');
+      const authenticated = await server.get('/presence', { authToken: accessToken });
+
+      expect((anonymous as unknown as { status: number }).status).toBe(401);
+      expect((authenticated as unknown as { status: number }).status).toBe(200);
+    });
+
+    it('should emit user:online to authenticated sockets only', async () => {
+      await initPresenceApp(false, true, true);
+      accessToken = await registerAndLogin();
+      const observerToken = await registerAndLogin('observer@test.co');
+
+      const anonymousObserver = await connectSocket(global.appBaseUrl!);
+      const authenticatedObserver = await connectSocket(global.appBaseUrl!, observerToken);
+      await delay(300);
+
+      let anonymousReceived = false;
+      anonymousObserver.on('user:online', () => { anonymousReceived = true; });
+      const onlinePromise = waitForEvent<{ userId: string }>(authenticatedObserver, 'user:online', 5000);
+
+      const authenticated = await connectSocket(global.appBaseUrl!, accessToken);
+      const payload = await onlinePromise;
+      await delay(300);
+
+      expect(payload).toEqual({ userId: expect.any(String) });
+      expect(anonymousReceived).toBe(false);
+
+      authenticated.disconnect();
+      authenticatedObserver.disconnect();
+      anonymousObserver.disconnect();
+    });
   });
 
   describe('enableGateway: false', () => {

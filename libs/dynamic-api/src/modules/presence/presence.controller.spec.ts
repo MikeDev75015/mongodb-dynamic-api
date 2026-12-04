@@ -3,10 +3,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../../decorators/public.decorator';
 import { DYNAMIC_API_PRESENCE_ADAPTER } from '../../interfaces';
-import { PresenceController } from './presence.controller';
+import { createPresenceController, PresenceController, PresenceControllerInstance } from './presence.controller';
 
 describe('PresenceController', () => {
-  let controller: PresenceController;
+  let controller: PresenceControllerInstance;
 
   const mockAdapter = {
     getOnlineUserIds: vi.fn(),
@@ -22,7 +22,7 @@ describe('PresenceController', () => {
       ],
     }).compile();
 
-    controller = module.get<PresenceController>(PresenceController);
+    controller = module.get<PresenceControllerInstance>(PresenceController);
   });
 
   it('should be defined', () => {
@@ -33,6 +33,13 @@ describe('PresenceController', () => {
     const reflector = new Reflector();
     const isPublic = reflector.get<boolean>(IS_PUBLIC_KEY, controller.getOnlineUsers);
     expect(isPublic).toBe(true);
+  });
+
+  it('should not be public when built for authenticated clients only', () => {
+    const AuthenticatedController = createPresenceController(false);
+    const isPublic = new Reflector().get<boolean>(IS_PUBLIC_KEY, AuthenticatedController.prototype.getOnlineUsers);
+
+    expect(isPublic).toBeUndefined();
   });
 
   describe('getOnlineUsers', () => {
