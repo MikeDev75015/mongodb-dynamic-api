@@ -688,6 +688,92 @@ socket.emit('join-rooms', { rooms: 'some-room' });
 // → exception event: { message: 'Unauthorized' }
 ```
 
+#### Authorizing Room Joins (`authorizeRoom`)
+
+> **Security — read this before using rooms for private data.** Without `authorizeRoom`, **any authenticated socket can join any room** just by naming it in `join-rooms`, and then receives every broadcast targeted at that room. That is fine for public topics (`electronics`, `gadgets`), not for per-user, per-tenant or per-role rooms (`user-<id>`, `tenant-<id>`, `admin-dashboard`). Set `authorizeRoom` as soon as a room carries data not every logged-in user may see.
+
+Since v6.3.3, `enableDynamicAPIWebSockets` accepts an `authorizeRoom` hook, called once per requested room before the socket joins anything.
+
+**Signature:**
+
+```typescript
+import { ExtendedSocket } from 'mongodb-dynamic-api';
+
+type RoomAuthorizer<User = unknown> = (
+  user: User,             // decoded from the socket's access token
+  room: string,           // one requested room
+  socket: ExtendedSocket, // the requesting socket
+) => boolean | Promise<boolean>;
+
+interface DynamicApiWebSocketSetupOptions {
+  // ...
+  authorizeRoom?: RoomAuthorizer; // default: undefined — every room is joinable
+}
+```
+
+| Situation | Result |
+|-----------|--------|
+| `authorizeRoom` not set | Every authenticated socket can join every room (previous behavior) |
+| Hook returns `true` for every requested room | The socket joins them all |
+| Hook returns anything else for at least one room | **No** room is joined; the client receives `exception` — `{ message: 'Access denied' }` |
+| `rooms` missing, empty, or containing a non-string / empty value | `exception` — `{ message: 'Invalid rooms' }` (with or without the hook, also for `leave-rooms`) |
+
+`leave-rooms` is never passed to the hook: a socket may always leave a room.
+
+**Server example — per-user and admin-only rooms:**
+
+```typescript
+// main.ts
+import { NestFactory } from '@nestjs/core';
+import { enableDynamicAPIWebSockets, RoomAuthorizer } from 'mongodb-dynamic-api';
+import { AppModule } from './app.module';
+
+interface TokenUser {
+  id: string;
+  isAdmin?: boolean;
+}
+
+const authorizeRoom: RoomAuthorizer<TokenUser> = (user, room) => {
+  if (room === `user-${user.id}`) {
+    return true; // one's own room only
+  }
+
+  if (room === 'admin-dashboard') {
+    return user.isAdmin === true;
+  }
+
+  return ['electronics', 'gadgets'].includes(room); // public topics
+};
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+
+  enableDynamicAPIWebSockets(app, { authorizeRoom });
+
+  await app.listen(3000);
+}
+bootstrap();
+```
+
+The hook only sees what the access token carries (`id`, the login field and `useAuth.login.additionalFields`): add the fields it needs (`isAdmin`, `tenantId`…) to `additionalFields`. It may be `async` to look a membership up in the database.
+
+**Client example:**
+
+```typescript
+import { io } from 'socket.io-client';
+
+const socket = io('http://localhost:3000', {
+  auth: { token: 'my-jwt-access-token' },
+});
+
+socket.on('exception', (error) => {
+  console.error(error.message); // 'Access denied'
+});
+
+// Refused as a whole: 'admin-dashboard' is not allowed for a non-admin, so 'electronics' is not joined either
+socket.emit('join-rooms', { rooms: ['electronics', 'admin-dashboard'] });
+```
+
 #### `BroadcastRooms` Type
 
 ```typescript

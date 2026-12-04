@@ -44,6 +44,7 @@ export {
   DynamicApiWebSocketSetupOptions,
   ExtendedSocket,
   GatewayOptions,
+  RoomAuthorizer,
   SocketUnauthorizedPayload,
 } from './dynamic-api-web-socket.interface';
 export * from './dynamic-api-presence.interface';
