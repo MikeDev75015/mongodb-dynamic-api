@@ -1,5 +1,23 @@
 Changelog
 
+## [6.4.0](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v6.3.2...v6.4.0) (2026-12-05)
+
+### auth
+
+* **auth:** add account password change, password policy and disabled routes ([36720b0](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/36720b00d1b85566a07b363a65da95f7b7544515))
+* **auth:** answer 409 when updateAccount hits a unique index ([7b3ae82](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/7b3ae825394bbf5daeaca4a81ae8b23c9bb03d40))
+* **auth:** generate the timing-safe login hash at runtime ([696f35f](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/696f35f0c3696edded22f0a251d94e2c6543fef8))
+* **auth:** harden auth routes against mass assignment and token abuse ([5a8db1c](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/5a8db1cdb89504e7cd0414510f990cc49da45150))
+* **auth:** rate limit auth socket events and stop leaking credentials ([390c0ca](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/390c0caf6adb407471a4836caa8c0a88e42c873d))
+
+### presence
+
+* **presence:** add authenticatedOnly option to hide presence from anonymous clients ([399648b](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/399648b2d1862a6147a2aa7c932c181509150e7d))
+
+### websockets
+
+* **websockets:** add authorizeRoom hook to restrict join-rooms ([468aad1](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/468aad108dacb513150b8c01d79d1b3ed99db892))
+
 ## [6.3.2](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v6.3.1...v6.3.2) (2026-12-02)
 
 ## [6.3.1](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v6.3.0...v6.3.1) (2026-11-28)
