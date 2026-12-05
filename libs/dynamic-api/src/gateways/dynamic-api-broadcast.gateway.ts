@@ -50,7 +50,7 @@ function createDynamicApiBroadcastGateway(options: GatewayOptions = {}) {
 
       if (authorizeRoom) {
         // All or nothing: every room is checked before the socket joins any of them.
-        const decisions = await Promise.all(roomList.map((room) => authorizeRoom(socket.user, room, socket)));
+        const decisions = await Promise.all(roomList.map(async (room) => authorizeRoom(socket.user, room, socket)));
 
         if (decisions.some((allowed) => allowed !== true)) {
           throw new WsException('Access denied');

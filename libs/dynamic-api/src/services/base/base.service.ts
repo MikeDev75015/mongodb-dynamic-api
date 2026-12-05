@@ -499,6 +499,24 @@ export abstract class BaseService<Entity extends BaseEntity> {
     return this.applyDerivedFields(instance, 'read') as Entity;
   }
 
+  /** Drops the password and refresh-token fields when `fields` belongs to the auth user entity. */
+  private withoutAuthSecrets(fields: Partial<Entity>): Partial<Entity> {
+    const authUserEntityName = DynamicApiGlobalStateService.getValue('authUserEntityName');
+
+    if (this.keepsAuthSecrets || !authUserEntityName || this.entity?.name !== authUserEntityName) {
+      return fields;
+    }
+
+    const secretFields = new Set<string | undefined>([
+      DynamicApiGlobalStateService.getValue('credentials')?.passwordField,
+      DynamicApiGlobalStateService.getValue('refreshTokenField'),
+    ]);
+
+    return Object.fromEntries(
+      Object.entries(fields).filter(([key]) => !secretFields.has(key)),
+    ) as Partial<Entity>;
+  }
+
   /**
    * Applies `@DerivedField` computed values to a partial entity snapshot.
    * Only fields whose `on` option matches `trigger` (or is `'both'`) are computed.
@@ -510,24 +528,6 @@ export abstract class BaseService<Entity extends BaseEntity> {
    * The computed values are written back into the **returned partial only** (not the
    * full doc), preserving the semantics of a partial $set update.
    */
-  /** Drops the password and refresh-token fields when `fields` belongs to the auth user entity. */
-  private withoutAuthSecrets(fields: Partial<Entity>): Partial<Entity> {
-    const authUserEntityName = DynamicApiGlobalStateService.getValue('authUserEntityName');
-
-    if (this.keepsAuthSecrets || !authUserEntityName || this.entity?.name !== authUserEntityName) {
-      return fields;
-    }
-
-    const secretFields = [
-      DynamicApiGlobalStateService.getValue('credentials')?.passwordField,
-      DynamicApiGlobalStateService.getValue('refreshTokenField'),
-    ];
-
-    return Object.fromEntries(
-      Object.entries(fields).filter(([key]) => !secretFields.includes(key)),
-    ) as Partial<Entity>;
-  }
-
   protected applyDerivedFields(
     partial: Partial<Entity>,
     trigger: 'save' | 'read',

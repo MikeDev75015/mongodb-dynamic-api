@@ -10,8 +10,16 @@ export class DynamicApiWsConfigStore {
   static customEvents: CustomSocketEventConfig[] = [];
   static debug = false;
   static jwtSecret: string | undefined;
-  static authorizeRoom: RoomAuthorizer | undefined;
+  private static authorizeRoomValue: RoomAuthorizer | undefined;
   private static rejectInvalidTokenValue = true;
+
+  static get authorizeRoom(): RoomAuthorizer | undefined {
+    return DynamicApiWsConfigStore.authorizeRoomValue;
+  }
+
+  static set authorizeRoom(value: RoomAuthorizer | undefined) {
+    DynamicApiWsConfigStore.authorizeRoomValue = value;
+  }
 
   static get rejectInvalidToken(): boolean {
     return this.rejectInvalidTokenValue;
