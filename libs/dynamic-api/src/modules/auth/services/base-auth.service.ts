@@ -48,9 +48,6 @@ interface ResetPasswordTokenPayload {
   pwd?: string;
 }
 
-/** bcrypt hash (cost 10) of a discarded random value — compared against when the login matches no account. */
-const TIMING_SAFE_DUMMY_HASH = '$2b$10$Mk7uuYxKxyrAFtWmsL6O7u4HVDPGJase/Z0Nf.Vcx5VKWRC0SSaf.';
-
 /** Failed `verifyOtpCode` attempts allowed per issued code when `passwordless.maxAttempts` is unset. */
 const DEFAULT_OTP_MAX_ATTEMPTS = 5;
 
@@ -122,6 +119,16 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
   /** The auth service hands full user documents to its callbacks, credentials included. */
   protected readonly keepsAuthSecrets = true;
 
+  /** Hash of a discarded random value, computed once — see `getTimingSafeHash`. */
+  private timingSafeHash: Promise<string> | undefined;
+
+  /** Hash compared against when the login matches no account (or the account has no password). */
+  private getTimingSafeHash(): Promise<string> {
+    this.timingSafeHash ??= this.bcryptService.hashPassword(randomUUID());
+
+    return this.timingSafeHash;
+  }
+
   private resetPasswordCallbackMethods: DynamicApiResetPasswordCallbackMethods<Entity> | undefined;
 
   private readonly logger = new MongoDBDynamicApiLogger('AuthService');
@@ -152,7 +159,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
     // existing account from a missing one.
     const isPasswordValid = await this.bcryptService.comparePassword(
       pass,
-      (user?.[this.passwordField] as string | undefined) || TIMING_SAFE_DUMMY_HASH,
+      (user?.[this.passwordField] as string | undefined) || await this.getTimingSafeHash(),
     );
 
     if (!user || !isPasswordValid) {

@@ -776,8 +776,21 @@ describe('BaseAuthService', () => {
 
       expect(model.findOne).toHaveBeenCalledWith({ [fakeLoginField]: fakeLogin });
       // A comparison still runs against a dummy hash, so timing does not reveal the missing account.
-      expect(spyBcryptCompare).toHaveBeenCalledWith(fakePass, expect.stringMatching(/^\$2b\$10\$/));
+      expect(spyBcriptHashPassword).toHaveBeenCalledWith(expect.any(String));
+      expect(spyBcryptCompare).toHaveBeenCalledWith(fakePass, fakeHash);
       expect(result).toBeNull();
+    });
+
+    it('should hash the dummy value once and reuse it for every unknown login', async () => {
+      const spyBcryptHash = spyBcriptHashPassword;
+      exec.mockResolvedValue(null);
+
+      await service['validateUser'](fakeLogin, fakePass);
+      await service['validateUser'](fakeLogin, fakePass);
+
+      expect(spyBcryptHash).toHaveBeenCalledTimes(1);
+      expect(spyBcryptCompare).toHaveBeenCalledTimes(2);
+      expect(spyBcryptCompare.mock.calls[0][1]).toBe(spyBcryptCompare.mock.calls[1][1]);
     });
 
     it('should return null if password is not valid', async () => {
