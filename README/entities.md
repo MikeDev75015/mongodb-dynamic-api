@@ -24,7 +24,7 @@ The `BaseEntity` class provides a consistent interface for all entities with aut
 ```typescript
 export abstract class BaseEntity {
   @Exclude()
-  _id: ObjectId;
+  _id: Types.ObjectId; // `Types` from 'mongoose' (v7: was the schema `ObjectId`)
 
   @Exclude()
   __v: number;

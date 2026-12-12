@@ -108,7 +108,7 @@ Skills live in `.github/skills/` (GitHub Copilot Cloud) and `.agents/skills/` (l
 
 ### Stack
 
-TypeScript, NestJS 12, Mongoose 8 (MongoDB), class-validator/class-transformer, socket.io, Vitest 4 (+ `unplugin-swc` for decorator metadata), release-it, CircleCI, SonarCloud.
+TypeScript, NestJS 12, Mongoose 9 (MongoDB driver 7.x), class-validator/class-transformer, socket.io, Vitest 4 (+ `unplugin-swc` for decorator metadata), release-it, CircleCI, SonarCloud.
 
 ### Key Patterns & Conventions
 
@@ -116,7 +116,7 @@ TypeScript, NestJS 12, Mongoose 8 (MongoDB), class-validator/class-transformer, 
 - `DynamicApiGlobalStateService.getEntityModel(Entity)` fetches the Mongoose model of any registered entity from anywhere in the lib (no DI wiring needed).
 - E2E needs a MongoDB **replica set** (transactions, cascade delete) reachable via `MONGO_DB_URL` (from env or `.env`). Locally: `docker compose up -d` (`compose.yaml`, port 27018). Cloud: started automatically, see below. E2E files run sequentially on one shared DB (`fileParallelism: false`) — keep it that way.
 - Second entity in an e2e test: nest another `DynamicApiModule.forFeature(...)` in `extraImports` (see `cascade-and-before-delete.e2e-spec.ts`).
-- `BaseEntity._id` is typed `mongoose.ObjectId` (schema class, not the runtime value): stringify with `(doc._id as { toString(): string }).toString()`, a `Types.ObjectId` cast fails `tsc`.
+- `BaseEntity._id` is typed `Types.ObjectId` (runtime class, required by Mongoose 9 `QueryFilter` so `{ _id: '<string>' }` compiles): stringify with `doc._id.toString()`. Use `QueryFilter` (not the removed `FilterQuery`), `returnDocument: 'after'` (not `new: true`), and `updatePipeline: true` for aggregation-pipeline updates.
 - `tslint` (`npm run lint`) is broken with the current TS version — type-check with `npx tsc --noEmit` instead.
 - `scripts/git-commit.cjs` runs `git add -A` (stages everything). For split/atomic commits, `git add <files>` then `git commit --file=<tmp file>` instead.
 - Prefer targeted spec runs; don't run the full unit/e2e suites before a push unless asked (CI runs them).

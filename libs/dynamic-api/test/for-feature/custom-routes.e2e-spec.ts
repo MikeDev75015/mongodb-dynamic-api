@@ -133,7 +133,7 @@ describe('DynamicApiModule forFeature - customRoutes (e2e)', () => {
             return (model as Model<Conversation>).findByIdAndUpdate(
               params.id,
               { $set: { wrappedKey: typed.wrappedKey } },
-              { new: true, lean: true },
+              { returnDocument: 'after', lean: true },
             );
           },
         },
@@ -171,7 +171,7 @@ describe('DynamicApiModule forFeature - customRoutes (e2e)', () => {
             return (model as Model<Conversation>).findByIdAndUpdate(
               params.id,
               { $set: { wrappedKey: typed.wrappedKey } },
-              { new: true, lean: true },
+              { returnDocument: 'after', lean: true },
             );
           },
         },

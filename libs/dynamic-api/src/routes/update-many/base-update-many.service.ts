@@ -50,7 +50,7 @@ export abstract class BaseUpdateManyService<Entity extends BaseEntity>
             .findByIdAndUpdate(
               toUpdateList[index]._id,
               update,
-              { new: true },
+              { returnDocument: 'after' },
             )
             .lean()
             .exec(),

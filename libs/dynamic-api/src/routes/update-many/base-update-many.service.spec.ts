@@ -191,13 +191,13 @@ describe('BaseUpdateManyService', () => {
         1,
         documents[0]._id,
         { name: 'updated' },
-        { new: true },
+        { returnDocument: 'after' },
       );
       expect(modelMock.findByIdAndUpdate).toHaveBeenNthCalledWith(
         2,
         documents[1]._id,
         { name: 'updated' },
-        { new: true },
+        { returnDocument: 'after' },
       );
       expect(modelMock.updateMany).not.toHaveBeenCalled();
     });

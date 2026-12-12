@@ -630,28 +630,28 @@ Both `beforeSaveCallback` and `callback` receive a `methods` object that provide
 
 ```typescript
 type CallbackMethods = {
-  findManyDocuments<T>(entity: Type<T>, query: FilterQuery<T>): Promise<T[]>;
-  findOneDocument<T>(entity: Type<T>, query: FilterQuery<T>): Promise<T | undefined>;
+  findManyDocuments<T>(entity: Type<T>, query: QueryFilter<T>): Promise<T[]>;
+  findOneDocument<T>(entity: Type<T>, query: QueryFilter<T>): Promise<T | undefined>;
   createManyDocuments<T>(entity: Type<T>, data: Partial<T>[]): Promise<T[]>;
   createOneDocument<T>(entity: Type<T>, data: Partial<T>): Promise<T>;
   updateManyDocuments<T>(
     entity: Type<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult>;
   updateOneDocument<T>(
     entity: Type<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult>;
   rawUpdateManyDocuments<T>(
     entity: Type<T>,
-    filter: FilterQuery<T>,
+    filter: QueryFilter<T>,
     update: MongoUpdateOperators<T>,
   ): Promise<UpdateResult>;
   rawUpdateOneDocument<T>(
     entity: Type<T>,
-    filter: FilterQuery<T>,
+    filter: QueryFilter<T>,
     update: MongoUpdateOperators<T>,
   ): Promise<UpdateResult>;
   deleteManyDocuments<T>(entity: Type<T>, ids: string[]): Promise<DeleteResult>;
@@ -725,7 +725,7 @@ type MongoUpdateOperators<T> = {
   $unset?:    Partial<Record<keyof T, '' | 1 | true>>;
   $inc?:      Partial<Record<keyof T, number>>;
   $push?:     Partial<{ [K in keyof T]: T[K] extends Array<infer U> ? U | { $each: U[] } : never }>;
-  $pull?:     Partial<{ [K in keyof T]: T[K] extends Array<infer U> ? Partial<U> | FilterQuery<U> : never }>;
+  $pull?:     Partial<{ [K in keyof T]: T[K] extends Array<infer U> ? Partial<U> | QueryFilter<U> : never }>;
   $addToSet?: Partial<{ [K in keyof T]: T[K] extends Array<infer U> ? U | { $each: U[] } : never }>;
   $pop?:      Partial<Record<keyof T, -1 | 1>>;
   $rename?:   Partial<Record<keyof T, string>>;

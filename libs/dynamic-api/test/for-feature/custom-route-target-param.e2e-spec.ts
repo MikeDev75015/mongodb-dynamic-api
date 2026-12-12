@@ -60,7 +60,7 @@ describe('DynamicApiModule forFeature - custom route targetParam (e2e)', () => {
     handler: async ({ model, params }) => model.findByIdAndUpdate(
       params.userId,
       { consented: true },
-      { new: true },
+      { returnDocument: 'after' },
     ),
   });
 

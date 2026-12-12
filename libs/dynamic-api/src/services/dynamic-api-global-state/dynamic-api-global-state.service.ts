@@ -89,7 +89,7 @@ export class DynamicApiGlobalStateService {
         await createConnection(this._.uri, { retryWrites: true, writeConcern: { w: 'majority' } }).asPromise();
     }
 
-    return this.connection.model(entity.name, schema) as Model<T>;
+    return this.connection.model(entity.name, schema) as unknown as Model<T>;
   }
 
   set<V>([target, value]: ([keyof DynamicApiGlobalState, value: V] | ['partial', Partial<DynamicApiGlobalState>])) {

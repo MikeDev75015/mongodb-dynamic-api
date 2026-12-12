@@ -97,7 +97,7 @@ interface CustomRouteContext<
  *   method: 'PATCH',
  *   description: 'Update wrapped E2EE key for a conversation',
  *   handler: async ({ model, user, params, body }) => {
- *     return model.findByIdAndUpdate(params.id, { $set: { wrappedKey: body.wrappedKey } }, { new: true });
+ *     return model.findByIdAndUpdate(params.id, { $set: { wrappedKey: body.wrappedKey } }, { returnDocument: 'after' });
  *   },
  *   dTOs: { body: UpdateWrappedKeyDto, presenter: ConversationPresenter },
  * }

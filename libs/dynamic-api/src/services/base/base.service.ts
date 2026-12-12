@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, NotFoundException, ServiceUnavailableException, Type } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { GetPagingResult, PipelineStage } from 'mongodb-pipeline-builder';
-import { ClientSession, FilterQuery, Model, PipelineStage as MongoosePipelineStage, Schema, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose';
+import { ClientSession, QueryFilter, Model, PipelineStage as MongoosePipelineStage, Schema, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose';
 import { DERIVED_FIELD_KEYS_METADATA, DERIVED_FIELD_METADATA, DerivedFieldMeta } from '../../decorators';
 import { isPagingPipeline } from '../../helpers/pipeline-paging.helper';
 import { isTransactionsUnsupportedError } from '../../helpers/mongo-transaction.helper';
@@ -90,7 +90,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
     return documents;
   }
 
-  protected async findManyDocumentsWithAbilityPredicate(conditions: FilterQuery<Entity> = {}, user?: unknown) {
+  protected async findManyDocumentsWithAbilityPredicate(conditions: QueryFilter<Entity> = {}, user?: unknown) {
     this.baseServiceLogger.debug('findManyDocumentsWithAbilityPredicate', {
       conditions: JSON.stringify(conditions),
       entityName: this.entity.name,
@@ -107,7 +107,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
 
   protected async findOneDocumentWithAbilityPredicate(
     _id: string | Schema.Types.ObjectId | undefined,
-    conditions: FilterQuery<Entity> = {},
+    conditions: QueryFilter<Entity> = {},
     authAbilityPredicate?: AuthAbilityPredicate<Entity>,
     user?: unknown,
   ) {
@@ -160,7 +160,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
     return documents.map((d) => this.addDocumentId(d));
   }
 
-  protected async findManyDocuments<T extends BaseEntity>(entity: Type<T>, query: FilterQuery<T>): Promise<T[]> {
+  protected async findManyDocuments<T extends BaseEntity>(entity: Type<T>, query: QueryFilter<T>): Promise<T[]> {
     const model = await DynamicApiGlobalStateService.getEntityModel(entity);
     const documents = await model.find(query).lean<T[]>().exec();
 
@@ -169,7 +169,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
 
   protected async findOneDocument<T extends BaseEntity>(
     entity: Type<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
   ): Promise<T | undefined> {
     const model = await DynamicApiGlobalStateService.getEntityModel(entity);
     const document = await model.findOne(query).lean<T>().exec();
@@ -193,27 +193,42 @@ export abstract class BaseService<Entity extends BaseEntity> {
 
   protected async updateManyDocuments<T extends BaseEntity>(
     entity: Type<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult> {
     const model = await DynamicApiGlobalStateService.getEntityModel(entity);
-    return model.updateMany(query, update).exec();
+    return this.runUpdate(model, 'updateMany', query, update);
   }
 
   protected async updateOneDocument<T extends BaseEntity>(
-    entity: Type<T>, query: FilterQuery<T>,
+    entity: Type<T>, query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult> {
     const model = await DynamicApiGlobalStateService.getEntityModel(entity);
     const targetId = await this.resolveDerivedFieldsTargetId(entity, model, query);
 
-    const result = await model.updateOne(query, update).exec();
+    const result = await this.runUpdate(model, 'updateOne', query, update);
 
     if (targetId) {
       await this.recomputeDerivedFields(entity, targetId);
     }
 
     return result;
+  }
+
+  /**
+   * Mongoose 9 rejects aggregation-pipeline updates unless `updatePipeline: true` is passed
+   * explicitly. Callback methods accept `UpdateWithAggregationPipeline`, so opt in for those only.
+   */
+  private runUpdate<T extends BaseEntity>(
+    model: Model<T>,
+    method: 'updateOne' | 'updateMany',
+    query: QueryFilter<T>,
+    update: UpdateQuery<T> | UpdateWithAggregationPipeline,
+  ): Promise<UpdateResult> {
+    return Array.isArray(update)
+      ? model[method](query, update, { updatePipeline: true }).exec()
+      : model[method](query, update).exec();
   }
 
   /**
@@ -226,7 +241,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
   private async resolveDerivedFieldsTargetId<T extends BaseEntity>(
     entity: Type<T>,
     model: Model<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
   ): Promise<string | undefined> {
     const keys: (string | symbol)[] =
       Reflect.getMetadata(DERIVED_FIELD_KEYS_METADATA, entity?.prototype) ?? [];
@@ -251,7 +266,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
 
   protected async rawUpdateManyDocuments<T extends BaseEntity>(
     entity: Type<T>,
-    filter: FilterQuery<T>,
+    filter: QueryFilter<T>,
     update: MongoUpdateOperators<T>,
   ): Promise<UpdateResult> {
     this.validateMongoOperators(update);
@@ -261,7 +276,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
 
   protected async rawUpdateOneDocument<T extends BaseEntity>(
     entity: Type<T>,
-    filter: FilterQuery<T>,
+    filter: QueryFilter<T>,
     update: MongoUpdateOperators<T>,
   ): Promise<UpdateResult> {
     this.validateMongoOperators(update);
@@ -328,7 +343,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
 
       const useSoftDelete = config.softDelete ?? isSoftDelete;
       const model = await this.resolveCascadeModel(config, session); // NOSONAR: sequential on purpose — shared session/transaction
-      const filter = { [config.foreignKey]: { $in: parentIds } } as FilterQuery<BaseEntity>;
+      const filter = { [config.foreignKey]: { $in: parentIds } } as QueryFilter<BaseEntity>;
 
       await (useSoftDelete // NOSONAR: sequential on purpose — shared session/transaction
         ? BaseService.softDeleteCascade(model, filter, session)
@@ -358,7 +373,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
   /** Marks every document matching `filter` as deleted, inside `session` when provided. */
   private static async softDeleteCascade(
     model: Model<BaseEntity>,
-    filter: FilterQuery<BaseEntity>,
+    filter: QueryFilter<BaseEntity>,
     session?: ClientSession,
   ): Promise<void> {
     const update = { $set: { isDeleted: true, deletedAt: new Date() } };
@@ -368,7 +383,7 @@ export abstract class BaseService<Entity extends BaseEntity> {
   /** Hard-deletes every document matching `filter`, inside `session` when provided. */
   private static async hardDeleteCascade(
     model: Model<BaseEntity>,
-    filter: FilterQuery<BaseEntity>,
+    filter: QueryFilter<BaseEntity>,
     session?: ClientSession,
   ): Promise<void> {
     await (session ? model.deleteMany(filter, { session }) : model.deleteMany(filter)).exec();

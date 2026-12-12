@@ -174,7 +174,7 @@ describe('RepositoryHelper', () => {
         });
         await repository.update(query, toUpdate);
 
-        expect(model.findOneAndUpdate).toHaveBeenCalledWith(query, { $set: toUpdate }, { new: true });
+        expect(model.findOneAndUpdate).toHaveBeenCalledWith(query, { $set: toUpdate }, { returnDocument: 'after' });
       });
 
       it('should return null if no entity is found', async () => {

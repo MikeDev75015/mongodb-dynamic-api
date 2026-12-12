@@ -131,7 +131,7 @@ interface DynamicApiRouteConfig<Entity extends BaseEntity> {
   populate?: string | PopulateOptions | (string | PopulateOptions)[];
 
   // Query restriction (GetMany only) — caller-derived MongoDB filter merged into find()
-  queryScope?: (user: unknown) => FilterQuery<Entity> | null | Promise<FilterQuery<Entity> | null>;
+  queryScope?: (user: unknown) => QueryFilter<Entity> | null | Promise<QueryFilter<Entity> | null>;
 
   // Projection (GetOne / GetMany only) — static, or derived from the caller
   projection?: ProjectionType<Entity> | ((user: unknown) => ProjectionType<Entity>);
@@ -772,18 +772,18 @@ Both `beforeSaveCallback` and `callback` receive a `methods` object with databas
 
 ```typescript
 type CallbackMethods = {
-  findManyDocuments<T>(entity: Type<T>, query: FilterQuery<T>): Promise<T[]>;
-  findOneDocument<T>(entity: Type<T>, query: FilterQuery<T>): Promise<T | undefined>;
+  findManyDocuments<T>(entity: Type<T>, query: QueryFilter<T>): Promise<T[]>;
+  findOneDocument<T>(entity: Type<T>, query: QueryFilter<T>): Promise<T | undefined>;
   createManyDocuments<T>(entity: Type<T>, data: Partial<T>[]): Promise<T[]>;
   createOneDocument<T>(entity: Type<T>, data: Partial<T>): Promise<T>;
   updateManyDocuments<T>(
     entity: Type<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult>;
   updateOneDocument<T>(
     entity: Type<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult>;
   deleteManyDocuments<T>(entity: Type<T>, ids: string[]): Promise<DeleteResult>;
@@ -1148,11 +1148,11 @@ This is the scalable counterpart of [`predicateBehavior: 'filter'`](#predicatebe
 #### Signature
 
 ```typescript
-import { FilterQuery } from 'mongoose';
+import { QueryFilter } from 'mongoose';
 
 type QueryScope<Entity> = (
   user: unknown,
-) => FilterQuery<Entity> | null | Promise<FilterQuery<Entity> | null>;
+) => QueryFilter<Entity> | null | Promise<QueryFilter<Entity> | null>;
 ```
 
 | Returned value | Effect |

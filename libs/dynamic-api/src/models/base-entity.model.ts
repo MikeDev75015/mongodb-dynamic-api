@@ -1,7 +1,7 @@
 import { Prop } from '@nestjs/mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 import { Exclude } from 'class-transformer';
-import { ObjectId } from 'mongoose';
+import { Types } from 'mongoose';
 
 export abstract class BaseEntity {
   // `declare` (not just a bare type annotation) on every field below: under plain tsc these
@@ -13,7 +13,7 @@ export abstract class BaseEntity {
   // subclass's/library's write path serialized into the Mongo command). `declare` restores the
   // type-only, no-runtime-emission behavior under both compilers.
   @Exclude()
-  declare _id: ObjectId;
+  declare _id: Types.ObjectId;
 
   @Exclude()
   declare __v: number;

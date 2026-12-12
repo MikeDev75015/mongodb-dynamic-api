@@ -1,4 +1,4 @@
-import { FilterQuery, Model, PopulateOptions } from 'mongoose';
+import { QueryFilter, Model, PopulateOptions } from 'mongoose';
 import { assertNoMongoOperators } from '../../helpers/request-filter.helper';
 import { resolveRouteProjection } from '../../helpers/route-projection.helper';
 import {
@@ -53,7 +53,7 @@ export abstract class BaseGetManyService<Entity extends BaseEntity>
       ...(
         scope ? { $and: [scope] } : {}
       ),
-    } as FilterQuery<Entity>);
+    } as QueryFilter<Entity>);
 
     const projection = resolveRouteProjection(this.projection, user);
     if (projection !== undefined) {

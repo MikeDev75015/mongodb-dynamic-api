@@ -1,6 +1,6 @@
 import { Type } from '@nestjs/common';
 import { registerDecorator, ValidationArguments, ValidationOptions } from 'class-validator';
-import { FilterQuery } from 'mongoose';
+import { QueryFilter } from 'mongoose';
 import { isMongooseCastError } from '../helpers/mongoose-cast-error.helper';
 import { BaseEntity } from '../models';
 import { DynamicApiGlobalStateService } from '../services/dynamic-api-global-state/dynamic-api-global-state.service';
@@ -30,7 +30,7 @@ interface EntityExistsOptions<Entity extends BaseEntity> {
    * filter: (_value, dto: JoinFamilyDto) => ({ members: dto.userId })
    * ```
    */
-  filter?: (value: unknown, dto: unknown) => FilterQuery<Entity>;
+  filter?: (value: unknown, dto: unknown) => QueryFilter<Entity>;
 }
 
 /**
@@ -89,7 +89,7 @@ function EntityExists<Entity extends BaseEntity>(
           const filter = {
             [field]: value,
             ...opts.filter?.(value, args.object),
-          } as FilterQuery<Entity>;
+          } as QueryFilter<Entity>;
 
           try {
             const existing = await model.exists(filter);

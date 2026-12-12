@@ -445,6 +445,18 @@ describe('BaseService', () => {
       expect(result).toEqual(fakeUpdateResult);
       expect(fakeModel.updateMany).toHaveBeenCalledWith(fakeQuery, data);
     });
+
+    it('should opt in to update pipelines when the update is an aggregation pipeline', async () => {
+      const pipeline = [{ $set: { name: 'unit' } }];
+      exec.mockResolvedValue(fakeUpdateResult);
+      vi.spyOn(DynamicApiGlobalStateService, 'getEntityModel').mockResolvedValue(fakeModel as unknown as Model<unknown>);
+      const service = new TestService(fakeModel as unknown as Model<TestEntity>);
+
+      const result = await service['callbackMethods'].updateManyDocuments(TestEntity, fakeQuery, pipeline);
+
+      expect(result).toEqual(fakeUpdateResult);
+      expect(fakeModel.updateMany).toHaveBeenCalledWith(fakeQuery, pipeline, { updatePipeline: true });
+    });
   });
 
   describe('updateOneDocument', () => {
@@ -458,6 +470,18 @@ describe('BaseService', () => {
 
       expect(result).toEqual(fakeUpdateResult);
       expect(fakeModel.updateOne).toHaveBeenCalledWith(fakeQuery, data);
+    });
+
+    it('should opt in to update pipelines when the update is an aggregation pipeline', async () => {
+      const pipeline = [{ $set: { name: 'unit' } }];
+      exec.mockResolvedValue(fakeUpdateResult);
+      vi.spyOn(DynamicApiGlobalStateService, 'getEntityModel').mockResolvedValue(fakeModel as unknown as Model<unknown>);
+      const service = new TestService(fakeModel as unknown as Model<TestEntity>);
+
+      const result = await service['callbackMethods'].updateOneDocument(TestEntity, fakeQuery, pipeline);
+
+      expect(result).toEqual(fakeUpdateResult);
+      expect(fakeModel.updateOne).toHaveBeenCalledWith(fakeQuery, pipeline, { updatePipeline: true });
     });
   });
 

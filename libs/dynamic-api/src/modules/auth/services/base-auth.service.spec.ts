@@ -297,7 +297,7 @@ describe('BaseAuthService', () => {
         expect(model.findOneAndUpdate).toHaveBeenCalledWith(
           { _id: fakeUser._id, nickname: jsonRecord },
           { $set: { nickname: JSON.stringify({ currentHash: 'new-hash' }) } },
-          { new: false },
+          { returnDocument: 'before' },
         );
         expect(model.updateOne).not.toHaveBeenCalled();
         expect(result).toEqual({ accessToken, refreshToken });
@@ -342,7 +342,7 @@ describe('BaseAuthService', () => {
         expect(model.findOneAndUpdate).toHaveBeenCalledWith(
           { _id: fakeUser._id, nickname: fakeHash },
           { $set: { nickname: JSON.stringify({ currentHash: 'new-hash' }) } },
-          { new: false },
+          { returnDocument: 'before' },
         );
         expect(result).toEqual({ accessToken, refreshToken });
       });
@@ -1313,7 +1313,20 @@ describe('BaseAuthService', () => {
         expect(model.findOneAndUpdate).toHaveBeenCalledWith(
           { [fakeEmailField]: fakeEmail },
           { pass: fakeHash },
-          { new: true },
+          { returnDocument: 'after' },
+        );
+        expect(result).toEqual(fakeUserInstance);
+      });
+
+      it('should opt in to update pipelines when the update is an aggregation pipeline', async () => {
+        const pipeline = [{ $set: { pass: fakeHash } }];
+        exec.mockResolvedValueOnce(fakeUser);
+        const result = await service['resetPasswordCallbackMethods'].updateUserByEmail(pipeline);
+
+        expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+          { [fakeEmailField]: fakeEmail },
+          pipeline,
+          { returnDocument: 'after', updatePipeline: true },
         );
         expect(result).toEqual(fakeUserInstance);
       });
@@ -1325,7 +1338,7 @@ describe('BaseAuthService', () => {
         expect(model.findOneAndUpdate).toHaveBeenCalledWith(
           { [fakeEmailField]: fakeEmail },
           { pass: fakeHash },
-          { new: true },
+          { returnDocument: 'after' },
         );
         expect(result).toBeUndefined();
       });
@@ -1776,7 +1789,7 @@ it.each([
         expect(otpModel.findOneAndUpdate).toHaveBeenCalledWith(
           { identifier },
           expect.objectContaining({ identifier, hashedCode: fakeHash }),
-          { upsert: true, new: true },
+          { upsert: true, returnDocument: 'after' },
         );
         expect(sendCodeCallback).toHaveBeenCalledWith(identifier, expect.stringMatching(/^\d{6}$/));
 
