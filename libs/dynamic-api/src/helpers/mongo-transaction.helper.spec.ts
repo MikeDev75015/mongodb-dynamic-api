@@ -29,4 +29,27 @@ describe('isTransactionsUnsupportedError', () => {
 
     expect(isTransactionsUnsupportedError(error)).toBe(true);
   });
+
+  it('should return true for the driver retryable-writes error of a standalone instance', () => {
+    const error = new Error(
+      'This MongoDB deployment does not support retryable writes. Please add retryWrites=false to your connection string.',
+    );
+
+    expect(isTransactionsUnsupportedError(error)).toBe(true);
+  });
+
+  it('should return true when only the wrapped originalError is the unsupported failure', () => {
+    const originalError = Object.assign(new Error('server failure'), { code: 20 });
+    const error = Object.assign(new Error('wrapped by the driver'), { originalError });
+
+    expect(isTransactionsUnsupportedError(error)).toBe(true);
+  });
+
+  it('should return false when the wrapped originalError is unrelated', () => {
+    const error = Object.assign(new Error('wrapped by the driver'), {
+      originalError: new Error('some other failure'),
+    });
+
+    expect(isTransactionsUnsupportedError(error)).toBe(false);
+  });
 });

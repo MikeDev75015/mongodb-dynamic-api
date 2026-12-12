@@ -945,6 +945,36 @@ No configuration needed — this is automatic whenever `cascade` is set and the 
 
 > ⚠️ **Standalone MongoDB instances don't support transactions at all** (a hard MongoDB limitation, not something any driver or library can work around). Against a standalone instance, cascade automatically **falls back** to the previous behavior — the parent delete and each cascade write run sequentially, non-atomically — and a warning is logged once per cascade call (`MONGODB_DYNAMIC_API_LOGGER=WARN` or more verbose — see [Debugging](./debugging.md)). If a cascade delete fails mid-way on a standalone instance, the parent document is already deleted but some children may remain, exactly as before.
 >
+> The fallback recognizes both ways a standalone instance refuses a transaction: the server's own error (`IllegalOperation`, code 20 — "Transaction numbers are only allowed on a replica set member or mongos") and the one the MongoDB driver reports instead when the refused operation is a write and retryable writes are on, which is the driver default ("This MongoDB deployment does not support retryable writes…", with the server error kept in `originalError`). Before 7.0.1 only the first was recognized, so with the default connection options a cascade route answered `deletedCount: 0` and deleted nothing on a standalone instance. The same check is exported as `isTransactionsUnsupportedError` for your own transactions:
+>
+> ```typescript
+> import { Connection } from 'mongoose';
+> import { isTransactionsUnsupportedError } from 'mongodb-dynamic-api';
+>
+> export async function archiveOrder(connection: Connection, orderId: string): Promise<void> {
+>   const orders = connection.collection('orders');
+>   const archive = connection.collection('orders_archive');
+>   const session = await connection.startSession();
+>
+>   try {
+>     await session.withTransaction(async () => {
+>       await archive.insertOne({ orderId, archivedAt: new Date() }, { session });
+>       await orders.deleteOne({ orderId }, { session });
+>     });
+>   } catch (error) {
+>     if (!isTransactionsUnsupportedError(error)) {
+>       throw error;
+>     }
+>
+>     // Standalone mongod: same writes, sequential and non-atomic.
+>     await archive.insertOne({ orderId, archivedAt: new Date() });
+>     await orders.deleteOne({ orderId });
+>   } finally {
+>     await session.endSession();
+>   }
+> }
+> ```
+>
 > **To get atomicity, your MongoDB deployment needs to be a replica set** (a single-member replica set is enough — it doesn't require multiple physical nodes). See MongoDB's [Convert a Standalone to a Replica Set](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/) guide, or this repo's own `compose.yaml` for a working single-node example (includes the `keyFile` MongoDB requires once `--auth` and `--replSet` are combined).
 
 ---
