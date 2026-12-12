@@ -1,5 +1,11 @@
 Changelog
 
+## [7.0.1](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v7.0.0...v7.0.1) (2026-12-12)
+
+### cascade
+
+* **cascade:** fall back on a standalone MongoDB with retryable writes on ([3461302](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/34613022acc79560a05eba09243c4d9a34432f26))
+
 ## [7.0.0](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v6.4.0...v7.0.0) (2026-12-12)
 
 ### ⚠ BREAKING CHANGES
