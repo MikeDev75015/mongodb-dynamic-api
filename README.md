@@ -26,6 +26,11 @@
 ---
 
 > [!WARNING]
+> **v7 — Mongoose 9.** The library now runs on Mongoose 9 / MongoDB driver 7.x (required for the driver 7.8.0 `mongodb+srv://` security fix). Requires Node.js >= 20.19 and `mongoose@^9` in your app; `FilterQuery` is now `QueryFilter`, `BaseEntity._id` is typed `Types.ObjectId`, schema `pre` hooks no longer receive `next`.
+>
+> ⬆️ See [migration-v7.md](./README/migration-v7.md) for the checklist.
+
+> [!WARNING]
 > **v6 — Breaking changes.** Secure defaults: insecure fallbacks that v5 kept for compatibility are gone. No symbol is renamed, so there is no codemod — apps that already set both JWT secrets, don't send undeclared body fields and don't rely on anonymous WebSocket listeners upgrade without code changes.
 >
 > 🔐 See [migration-v6.md](./README/migration-v6.md) for the per-change checklist and the front-end changes.
@@ -418,6 +423,7 @@ Register `UsersModule` in `AppModule`, run `npm run start:dev` — your API is l
 | 🩺 **Health Check** | `GET /health` readiness probe, `DynamicApiHealthModule` ⭐ *New* | [View](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/README/health-check.md) |
 | 🧪 **Testing** | `createDynamicApiTestingApp`, in-memory MongoDB, zero Docker ⭐ *New* | [View](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/README/testing.md) |
 | 🏗️ **Schematics** | `nest g -c mongodb-dynamic-api resource <name>` — scaffold entity + module in one command ⭐ *New* | [View](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/README/schematics.md) |
+| ⬆️ **Migrating to v7** | Mongoose 9 / MongoDB driver 7: `QueryFilter`, `Types.ObjectId`, hooks without `next` — checklist ⭐ *New* | [View](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/README/migration-v7.md) |
 | 🔐 **Migrating to v6** | Secure defaults: required secrets, strict bodies, authenticated-only broadcasts — checklist + front-end changes ⭐ *New* | [View](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/README/migration-v6.md) |
 | 🚚 **Migrating to v5** | `npx mongodb-dynamic-api migrate-v5 <path>` — codemod for the mechanical v5 renames ⭐ *New* | [View](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/README/migration-v5.md) |
 

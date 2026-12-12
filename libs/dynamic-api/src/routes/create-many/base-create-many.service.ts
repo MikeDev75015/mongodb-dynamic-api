@@ -65,7 +65,7 @@ export abstract class BaseCreateManyService<Entity extends BaseEntity>
               'create',
               (document as { _id: { toString(): string } })._id.toString(),
               null,
-              document as Record<string, unknown>,
+              document as unknown as Record<string, unknown>,
               user,
             )),
           );

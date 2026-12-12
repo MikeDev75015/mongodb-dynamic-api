@@ -474,7 +474,7 @@ familyId: string;
 | Option | Type | Default | Description |
 |:--|:--|:--|:--|
 | `field` | `keyof Entity` | `'_id'` | Field matched against the decorated value |
-| `filter` | `(value, dto) => FilterQuery<Entity>` | — | Extra conditions merged into the existence query |
+| `filter` | `(value, dto) => QueryFilter<Entity>` | — | Extra conditions merged into the existence query |
 
 > [!NOTE]
 > A malformed id (e.g. `familyId: "not-an-object-id"` against the default `_id` field) is handled

@@ -1,6 +1,6 @@
 import { Type } from '@nestjs/common';
 import { PipelineStage } from 'mongodb-pipeline-builder';
-import { FilterQuery, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose';
+import { QueryFilter, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose';
 import { BaseEntity } from '../models';
 import { DeleteResult, UpdateResult } from './dynamic-api-route-response.type';
 
@@ -18,7 +18,7 @@ type MongoUpdateOperators<T> = {
   }>;
   $pull?: Partial<{
     [K in keyof T]: T[K] extends Array<infer U>
-      ? Partial<U> | FilterQuery<U>
+      ? Partial<U> | QueryFilter<U>
       : never;
   }>;
   $inc?: Partial<Record<keyof T, number>>;
@@ -32,26 +32,26 @@ type MongoUpdateOperators<T> = {
 };
 
 type CallbackMethods = {
-  findManyDocuments<T>(entity: Type<T>, query: FilterQuery<T>): Promise<T[]>;
-  findOneDocument<T>(entity: Type<T>, query: FilterQuery<T>): Promise<T | undefined>;
+  findManyDocuments<T>(entity: Type<T>, query: QueryFilter<T>): Promise<T[]>;
+  findOneDocument<T>(entity: Type<T>, query: QueryFilter<T>): Promise<T | undefined>;
   createManyDocuments<T>(entity: Type<T>, data: Partial<T>[]): Promise<T[]>;
   createOneDocument<T>(entity: Type<T>, data: Partial<T>): Promise<T>;
   updateManyDocuments<T>(
-    entity: Type<T>, query: FilterQuery<T>,
+    entity: Type<T>, query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult>;
   updateOneDocument<T>(
-    entity: Type<T>, query: FilterQuery<T>,
+    entity: Type<T>, query: QueryFilter<T>,
     update: UpdateQuery<T> | UpdateWithAggregationPipeline,
   ): Promise<UpdateResult>;
   rawUpdateManyDocuments<T>(
     entity: Type<T>,
-    filter: FilterQuery<T>,
+    filter: QueryFilter<T>,
     update: MongoUpdateOperators<T>,
   ): Promise<UpdateResult>;
   rawUpdateOneDocument<T>(
     entity: Type<T>,
-    filter: FilterQuery<T>,
+    filter: QueryFilter<T>,
     update: MongoUpdateOperators<T>,
   ): Promise<UpdateResult>;
   deleteManyDocuments<T>(entity: Type<T>, ids: string[]): Promise<DeleteResult>;

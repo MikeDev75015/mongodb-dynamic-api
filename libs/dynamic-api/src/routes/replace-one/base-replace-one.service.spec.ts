@@ -83,7 +83,7 @@ describe('BaseReplaceOneService', () => {
       expect(modelMock.findOneAndReplace).toHaveBeenCalledWith(
         { _id: document._id },
         { name: replacedDocument.name },
-        { new: true, setDefaultsOnInsert: true },
+        { returnDocument: 'after', setDefaultsOnInsert: true },
       );
     });
 

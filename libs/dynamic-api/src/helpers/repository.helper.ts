@@ -6,7 +6,7 @@ import {
   GetResultResponse,
   PipelineStage,
 } from 'mongodb-pipeline-builder';
-import { FilterQuery, Model, QueryOptions } from 'mongoose';
+import { QueryFilter, Model, QueryOptions } from 'mongoose';
 import { BaseEntity } from '../models';
 import { DynamicApiGlobalStateService } from '../services/dynamic-api-global-state/dynamic-api-global-state.service';
 
@@ -15,11 +15,11 @@ type DynamicApiRepository<Entity extends BaseEntity> = {
   bulkCreate(toCreateList: Partial<Entity>[]): Promise<Entity[]>;
   create(toCreate: Partial<Entity>): Promise<Entity>;
   delete(query: { id?: string; idList?: string[] }): Promise<boolean>;
-  find(query: FilterQuery<Entity>): Promise<Entity | null>;
-  findAll(query?: FilterQuery<Entity>): Promise<Entity[]>;
+  find(query: QueryFilter<Entity>): Promise<Entity | null>;
+  findAll(query?: QueryFilter<Entity>): Promise<Entity[]>;
   paginate(pipeline: PipelineStage[]): Promise<GetPagingResultResponse<Entity>>;
   update(
-    query: FilterQuery<Entity>,
+    query: QueryFilter<Entity>,
     toUpdate: Partial<Entity>,
     options?: QueryOptions<Entity>,
   ): Promise<Entity | null>;
@@ -34,11 +34,11 @@ class RepositoryHelper {
       bulkCreate: (toCreateList: Partial<Entity>[]) => RepositoryHelper.bulkCreate<Entity>(model, toCreateList),
       create: (toCreate: Entity) => RepositoryHelper.create<Entity>(model, toCreate),
       delete: (query: { id?: string; idList?: string[] }) => RepositoryHelper.delete<Entity>(model, query),
-      find: (query: FilterQuery<Entity>) => RepositoryHelper.find<Entity>(model, query),
-      findAll: (query?: FilterQuery<Entity>) => RepositoryHelper.findAll<Entity>(model, query),
+      find: (query: QueryFilter<Entity>) => RepositoryHelper.find<Entity>(model, query),
+      findAll: (query?: QueryFilter<Entity>) => RepositoryHelper.findAll<Entity>(model, query),
       paginate: (pipeline: PipelineStage[]) => RepositoryHelper.paginate<Entity>(model, pipeline),
       update: (
-        query: FilterQuery<Entity>,
+        query: QueryFilter<Entity>,
         toUpdate: Partial<Entity>,
         options?: QueryOptions<Entity>,
       ) => RepositoryHelper.update<Entity>(model, query, toUpdate, options),
@@ -54,14 +54,14 @@ class RepositoryHelper {
   }
 
   private static async findAll<T extends BaseEntity>(model: Model<T>,
-    query: FilterQuery<T> = {},
+    query: QueryFilter<T> = {},
   ): Promise<T[]> {
     const entities = await model.find(query).lean<T[]>().exec();
 
     return entities.map(entity => ({ ...entity, id: entity._id.toString() })) as T[];
   }
 
-  private static async find<T extends BaseEntity>(model: Model<T>, query: FilterQuery<T>): Promise<T | null> {
+  private static async find<T extends BaseEntity>(model: Model<T>, query: QueryFilter<T>): Promise<T | null> {
     const entity = await model.findOne(query).lean<T>().exec();
     if (!entity) {
       return null;
@@ -78,7 +78,7 @@ class RepositoryHelper {
 
   private static async update<T extends BaseEntity>(
     model: Model<T>,
-    query: FilterQuery<T>,
+    query: QueryFilter<T>,
     toUpdate: Partial<T>,
     options: QueryOptions<T> = {},
   ): Promise<T | null> {
@@ -86,7 +86,7 @@ class RepositoryHelper {
     .findOneAndUpdate(
       query,
       { $set: toUpdate },
-      { ...options, new: true },
+      { ...options, returnDocument: 'after' },
     )
     .lean<T>()
     .exec();

@@ -2,6 +2,7 @@ import { Type } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import type { StringValue } from 'ms';
+import { UpdateQuery } from 'mongoose';
 import { BaseEntity } from '../models';
 import { BcryptService } from '../services/bcrypt/bcrypt.service';
 import { RefreshSessionStore } from './refresh-session.store';
@@ -164,8 +165,7 @@ async function mintTokenPair<Entity extends BaseEntity>(
 
     await model.updateOne(
       { _id: user._id || user.id },
-      // @ts-ignore — dynamic field key
-      { $set: { [refreshTokenField]: JSON.stringify({ currentHash: hashedJti }) } },
+      { $set: { [refreshTokenField]: JSON.stringify({ currentHash: hashedJti }) } } as UpdateQuery<Entity>,
     ).exec();
   }
 

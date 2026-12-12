@@ -79,7 +79,7 @@ describe('BaseUpdateOneService', () => {
       expect(modelMock.findOneAndUpdate).toHaveBeenCalledWith(
         { _id: document._id },
         { $set: { name: updatedDocument.name } },
-        { new: true },
+        { returnDocument: 'after' },
       );
     });
 

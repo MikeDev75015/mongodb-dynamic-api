@@ -539,7 +539,7 @@ const customRoute: CustomRouteConfig<Conversation, UpdateWrappedKeyBody> = {
     (model as Model<Conversation>).findByIdAndUpdate(
       params.id,
       { $set: { wrappedKey: body.wrappedKey } },
-      { new: true, lean: true },
+      { returnDocument: 'after', lean: true },
     ),
 };
 

@@ -1,7 +1,7 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
-import { FilterQuery, Model, UpdateQuery } from 'mongoose';
+import { QueryFilter, Model, UpdateQuery } from 'mongoose';
 import { MongoDBDynamicApiLogger } from '../logger/mongo-dynamic-api.logger';
 import { BcryptService } from '../services/bcrypt/bcrypt.service';
 
@@ -273,7 +273,7 @@ class RefreshSessionStore<Entity = unknown> {
 
       const pruned = pruneRefreshSessions(next, now, this.maxSessions);
       const result = await this.model.updateOne(
-        { _id: userId, [this.field]: raw ?? null } as FilterQuery<Entity>,
+        { _id: userId, [this.field]: raw ?? null } as QueryFilter<Entity>,
         { $set: { [this.field]: serializeRefreshSessions(pruned) } } as UpdateQuery<Entity>,
       ).exec();
 
@@ -445,14 +445,14 @@ class RefreshSessionStore<Entity = unknown> {
   /** Revokes every session of `userId` at once. */
   async revokeAllSessions(userId: unknown): Promise<void> {
     await this.model.updateOne(
-      { _id: userId } as FilterQuery<Entity>,
+      { _id: userId } as QueryFilter<Entity>,
       { $set: { [this.field]: null } } as UpdateQuery<Entity>,
     ).exec();
   }
 
   private async readRaw(userId: unknown): Promise<{ exists: boolean; raw: unknown }> {
     const doc = await this.model.findOne(
-      { _id: userId } as FilterQuery<Entity>,
+      { _id: userId } as QueryFilter<Entity>,
       { [this.field]: 1 },
     ).lean<Record<string, unknown>>().exec();
 

@@ -1,5 +1,5 @@
 import { NestInterceptor, Type, ValidationPipeOptions } from '@nestjs/common';
-import { FilterQuery, PopulateOptions, ProjectionType } from 'mongoose';
+import { QueryFilter, PopulateOptions, ProjectionType } from 'mongoose';
 import { BaseEntity } from '../models';
 import { AbilityPredicate, AuthAbilityPredicate, PredicateBehavior } from './dynamic-api-ability.interface';
 import { BroadcastConfig } from './dynamic-api-broadcast-config.interface';
@@ -273,7 +273,7 @@ type PopulateConfig = string | PopulateOptions | (string | PopulateOptions)[];
  */
 type QueryScope<Entity> = (
   user: unknown,
-) => FilterQuery<Entity> | null | Promise<FilterQuery<Entity> | null>;
+) => QueryFilter<Entity> | null | Promise<QueryFilter<Entity> | null>;
 
 /**
  * MongoDB projection applied to the `find()`/`findOne()` of a `GetMany`/`GetOne` route — either a

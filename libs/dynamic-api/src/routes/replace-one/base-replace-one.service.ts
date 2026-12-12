@@ -61,7 +61,7 @@ export abstract class BaseReplaceOneService<Entity extends BaseEntity>
         { _id: id },
         plainToInstance(this.entity, replacement),
         {
-          new: true,
+          returnDocument: 'after',
           setDefaultsOnInsert: true,
         },
       )

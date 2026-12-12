@@ -1,6 +1,6 @@
 import { Type } from '@nestjs/common';
 import { registerDecorator, ValidationArguments, ValidationOptions } from 'class-validator';
-import { FilterQuery } from 'mongoose';
+import { QueryFilter } from 'mongoose';
 import { isMongooseCastError } from '../helpers/mongoose-cast-error.helper';
 import { BaseEntity } from '../models';
 import { DynamicApiGlobalStateService } from '../services/dynamic-api-global-state/dynamic-api-global-state.service';
@@ -92,7 +92,7 @@ function IsUnique<Entity extends BaseEntity>(
             [field]: opts.caseInsensitive && typeof value === 'string'
               ? { $regex: `^${escapeRegExp(value)}$`, $options: 'i' }
               : value,
-          } as FilterQuery<Entity>;
+          } as QueryFilter<Entity>;
 
           if (opts.ignoreId) {
             const currentId = (args.object as Record<string, unknown>)[opts.ignoreId];

@@ -54,7 +54,7 @@ export abstract class BaseUpdateOneService<Entity extends BaseEntity>
       .findOneAndUpdate(
         { _id: id },
         { $set: update },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<Entity>()
       .exec();

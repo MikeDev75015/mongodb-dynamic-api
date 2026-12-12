@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Type, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
-import { FilterQuery, Model, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose';
+import { QueryFilter, Model, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose';
 import { DynamicApiResetPasswordCallbackMethods, BeforeSaveCallback, AfterSaveCallback } from '../../../interfaces';
 import { isTokenOfType } from '../../../helpers/auth-token.helper';
 import {
@@ -202,8 +202,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
       const record: RefreshTokenRecord = { currentHash: hashedRefreshToken };
       await this.model.updateOne(
         { _id: user._id || user.id },
-        // @ts-ignore
-        { $set: { [this.refreshTokenField]: JSON.stringify(record) } },
+        { $set: { [this.refreshTokenField]: JSON.stringify(record) } } as UpdateQuery<Entity>,
       ).exec();
     }
 
@@ -282,7 +281,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
     try {
       await this.updateOneDocument(
         this.entity,
-        { _id: id } as FilterQuery<Entity>,
+        { _id: id } as QueryFilter<Entity>,
         // @ts-ignore
         { $set: update },
       );
@@ -342,7 +341,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
           // @ts-ignore
           { [this.resetPasswordOptions.emailField]: email },
           update,
-          { new: true },
+          { returnDocument: 'after', ...(Array.isArray(update) ? { updatePipeline: true } : {}) },
         ).lean<Entity>().exec();
 
         if (!user) {
@@ -485,13 +484,12 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
 
     await this.model.updateOne(
       { _id: userId },
-      // @ts-ignore
       {
         $set: {
           [this.passwordField]: hashedPassword,
           ...(this.revokeSessionsOnPasswordChange && this.refreshTokenField ? { [this.refreshTokenField]: null } : {}),
         },
-      },
+      } as UpdateQuery<Entity>,
     ).exec();
 
     if (this.updatePasswordOptions?.callback) {
@@ -656,10 +654,10 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
     // still matches what we just read (prevents duplicate rotations under concurrency).
     const casResult = await this.model.findOneAndUpdate(
       // @ts-ignore — dynamic field key
-      { _id: userId, [this.refreshTokenField]: storedRaw } as FilterQuery<Entity>,
+      { _id: userId, [this.refreshTokenField]: storedRaw } as QueryFilter<Entity>,
       // @ts-ignore — dynamic field key
       { $set: { [this.refreshTokenField]: newRecordJson } },
-      { new: false },
+      { returnDocument: 'before' },
     ).lean<Entity>().exec();
 
     if (!casResult) {
@@ -719,8 +717,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
 
     await this.model.updateOne(
       { _id: user._id || user.id },
-      // @ts-ignore
-      { $set: { [this.refreshTokenField]: null } },
+      { $set: { [this.refreshTokenField]: null } } as UpdateQuery<Entity>,
     ).exec();
   }
 
@@ -756,7 +753,7 @@ export abstract class BaseAuthService<Entity extends BaseEntity> extends BaseSer
       { identifier },
       // A new code starts with a clean attempt counter.
       { identifier, hashedCode, expiresAt, attempts: 0 },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     ).exec();
 
     await sendCodeCallback(identifier, code);

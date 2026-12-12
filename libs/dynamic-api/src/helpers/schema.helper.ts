@@ -2,7 +2,18 @@ import { Type } from '@nestjs/common';
 import { SchemaFactory } from '@nestjs/mongoose';
 import { Schema } from 'mongoose';
 import { DYNAMIC_API_SCHEMA_OPTIONS_METADATA } from '../decorators';
-import { DynamicApiSchemaOptions, queryByRouteTypeMap } from '../interfaces';
+import { DynamicApiSchemaOptions, queryByRouteTypeMap, SchemaHook } from '../interfaces';
+
+/**
+ * Loose signature shared by `schema.pre` and `schema.post`: Mongoose 9 only exposes per-method
+ * overloads, none of which accepts the dynamic `(query, options, callback)` triple built below.
+ */
+type SchemaHookRegistrar = (
+  this: Schema,
+  query: string,
+  options: { document?: boolean; query?: boolean },
+  callback: SchemaHook['callback'],
+) => unknown;
 
 /**
  * buildSchemaFromEntity is a helper function that takes an entity class and returns a Mongoose schema for that entity.
@@ -39,8 +50,10 @@ function buildSchemaFromEntity<Entity>(
     schemaOptions.hooks.forEach(({ type, method, callback, options }) => {
       const { query, softDeletableQuery } = queryByRouteTypeMap.get(type);
 
-      // @ts-ignore
-      schema[method](
+      const register = schema[method] as unknown as SchemaHookRegistrar;
+
+      register.call(
+        schema,
         isSoftDeletable && softDeletableQuery ? softDeletableQuery : query,
         { document: true, query: true, ...options },
         callback,
