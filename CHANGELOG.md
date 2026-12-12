@@ -1,5 +1,17 @@
 Changelog
 
+## [7.0.0](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v6.4.0...v7.0.0) (2026-12-12)
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** requires mongoose ^9 and Node.js >= 20.19. FilterQuery
+  is replaced by QueryFilter, BaseEntity._id is typed Types.ObjectId, and
+  schema pre hooks no longer receive next(). See README/migration-v7.md.
+
+### deps
+
+* **deps:** upgrade to mongoose 9 and mongodb driver 7 ([a201ec1](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/a201ec11cceb11a5f1916dedd6b0dace2bab9b3a))
+
 ## [6.4.0](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v6.3.2...v6.4.0) (2026-12-05)
 
 ### auth
