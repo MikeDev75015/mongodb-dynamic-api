@@ -108,7 +108,7 @@ Skills live in `.github/skills/` (GitHub Copilot Cloud) and `.agents/skills/` (l
 
 ### Stack
 
-TypeScript, NestJS 12, Mongoose 9 (MongoDB driver 7.x), class-validator/class-transformer, socket.io, Vitest 4 (+ `unplugin-swc` for decorator metadata), release-it, CircleCI, SonarCloud.
+TypeScript, NestJS 12, Mongoose 9 (MongoDB driver 7.x), class-validator/class-transformer, socket.io, Vitest 4 (+ `unplugin-swc` for decorator metadata), release-please, CircleCI, SonarCloud.
 
 ### Key Patterns & Conventions
 
@@ -138,19 +138,19 @@ docker compose up -d                                      # local MongoDB replic
 - `.claude/settings.json` runs `scripts/cloud-setup.sh` on SessionStart. It is a no-op unless `CLAUDE_CODE_REMOTE=true`.
 - In cloud it runs `npm ci` if needed, starts a Docker-free single-member replica set with `mongodb-memory-server` (`scripts/cloud-mongo.cjs`, port 27018, log in `/tmp/mda-cloud-mongo.log`) and exports `MONGO_DB_URL` (also written to `.env`).
 - If the hook warns that MongoDB is not ready, the environment's network policy is probably blocking `fastdl.mongodb.org` (mongod binary download). Unit tests still work; restart manually with `node scripts/cloud-mongo.cjs &` once network is allowed.
-- Work on a branch (never `main`), push it, open a PR to `main`. Never approve a release, never `npm publish`.
+- Work on a branch (never `main`), push it, open a PR to `main`. Never merge the release PR, never `npm publish`.
 
 ---
 
 ## Deployment
 
-Trunk-based on `main` (no `develop` branch). Every push to a branch other than `main` runs CircleCI `ci-default-workflow`: build, unit tests + SonarCloud, e2e (Docker MongoDB). `build-job`, `test-job` and `e2e-tests-mongodb-job` are required checks on `main`.
+Trunk-based on `main` (no `develop` branch). Every push runs the CircleCI `ci` workflow (same layout as mongodb-pipeline-builder, mikeonline and family-talk): `build`, `audit`, `test` (unit, 8 containers) → `sonarcloud`, `e2e` (Docker MongoDB); on `main` only `test` → `sonarcloud` → `release-please` → `publish`. `build`, `test` and `e2e` are required checks on `main`.
 
-Release is opt-in and **approved by a human in CircleCI only**: approving `confirm-release-job` → `release-pr-job` runs release-it on the branch (version bump + CHANGELOG, opens the PR if missing) → the release commit's pipeline rebase-merges the PR (`merge-release-pr-job`) → `ci-main-workflow` tags `vX.Y.Z` → `cd-release-version-workflow` publishes to npm. Leaving the approval pending merges nothing to npm; the next release picks the commits up.
+Releases use **release-please** (`release-please-config.json`, `.release-please-manifest.json`): on `main` it keeps a release PR up to date (version bump in `package.json`, `package-lock.json` and `libs/dynamic-api/src/version.json`, `CHANGELOG.md`). **Merging the release PR is the release, and only the owner does it**: the next pipeline on `main` tags `vX.Y.Z`, creates the GitHub release and `publish` sends the package to npm. `publish` acts only when `v<package.json version>` is tagged and not on npm yet, so a failed publication is retried by the next pipeline on `main`.
 
-release-it config = `.release-it.mjs`: only `feat`/`fix` reach `CHANGELOG.md` (other types use `effect: 'hidden'`), and its `whatBump` falls back to a patch when a branch holds no `feat`/`fix`/breaking commit, so an approved release always produces a version. **Never start a commit subject with `chore(release):`** — CI treats such a HEAD as the release commit (`merge-release-pr-job` tries to merge the PR, `release-pr-job` refuses to bump); use `ci(release):` for release tooling changes.
+Only `feat`, `fix` and `perf` commits (and breaking changes) reach `CHANGELOG.md` and open a release PR; a branch of `chore`/`ci`/`docs` commits releases nothing. To force a version, add a `Release-As: x.y.z` footer to a commit on `main`.
 
-npm publish uses **trusted publishing (OIDC)**: no `NPM_TOKEN`, no `.npmrc`, no 2FA prompt. `publish-npm-command` exports `NPM_ID_TOKEN` from `circleci run oidc get` (audience `npm:registry.npmjs.org`) and npm (>= 11.5.1) exchanges it for a short-lived token. The trusted publisher is configured on npmjs.com (package Settings); it must match the CircleCI org, project, pipeline definition and context.
+npm publish uses **trusted publishing (OIDC)**: no `NPM_TOKEN`, no `.npmrc`, no 2FA prompt. The `publish` job exports `NPM_ID_TOKEN` from `circleci run oidc get` (audience `npm:registry.npmjs.org`) and npm (>= 11.5.1) exchanges it for a short-lived token. The trusted publisher is configured on npmjs.com (package Settings); it must match the CircleCI org, project, pipeline definition and context.
 
-So from any environment (local or cloud), "deploy" = push a branch with green checks + PR, then the owner approves `confirm-release-job`.
+So from any environment (local or cloud), "deploy" = push a branch with green checks + PR; once it is merged, the owner merges the release PR.
 

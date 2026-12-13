@@ -1,56 +1,98 @@
 version: 2.1
+
+# Same layout as the other repositories (mongodb-pipeline-builder, mikeonline, family-talk):
+# one `ci` workflow, an `install` command caching the package manager store on the lockfile,
+# release-please for the versions. CircleCI only triggers on push: the checks of a pull request
+# are the ones of its branch.
+
 orbs:
   sonarcloud: sonarsource/sonarcloud@4.0.0
   slack: circleci/slack@4.12.6
-  jq: circleci/jq@2.2.0
-  docker: circleci/docker@2.6.0
 
 executors:
   node:
     docker:
-      - image: cimg/node:24.15.0
+      - image: cimg/node:24.22
     resource_class: medium
 
-aliases:
-  - &install-deps
-    run:
-      name: Install dependencies
-      command: npm ci
-  - &audit-deps
-    run:
-      name: Audit dependencies
-      command: npm audit --audit-level=high || true
-  - &restore-cache
-    restore_cache:
-      keys:
-        - dependency-cache-{{ checksum "package.json" }}
-        - dependency-cache-
-  - &save-cache
-    save_cache:
-      key: dependency-cache-{{ checksum "package.json" }}
-      paths:
-        - ./node_modules
-  - &build-package
-    run:
-      name: Build
-      command: npm run build
-  - &update-npm-version
-    run:
-      name: Update NPM version
-      command: 'sudo npm install -g npm@10'
-  - &notify-fail
-    slack/notify:
-      event: fail
-      template: basic_fail_1
-  - &notify-success
-    slack/notify:
-      event: pass
-      template: basic_success_1
-
 commands:
-  unit-tests-parallelized-sonar-command:
-    description: "Split and run unit tests with Sonar reporter, per-node coverage and XML"
+  install:
+    description: Install the dependencies (npm cache keyed on the lockfile)
     steps:
+      - restore_cache:
+          keys:
+            - npm-cache-v1-{{ checksum "package-lock.json" }}
+            - npm-cache-v1-
+      - run:
+          name: Install dependencies
+          # --ignore-scripts: "prepare" would build the package in every container; the build is
+          # its own job.
+          command: npm ci --ignore-scripts
+      - save_cache:
+          key: npm-cache-v1-{{ checksum "package-lock.json" }}
+          paths:
+            - ~/.npm
+
+  notify-fail:
+    steps:
+      - slack/notify:
+          event: fail
+          template: basic_fail_1
+
+  notify-success:
+    steps:
+      - slack/notify:
+          event: pass
+          template: basic_success_1
+
+  check-unpublished-release:
+    description: Stop the job (successfully) unless release-please tagged package.json's version and npm does not have it yet
+    steps:
+      - run:
+          name: Look for a release to publish
+          command: |
+            NAME=$(node -p "require('./package.json').name")
+            VERSION=$(node -p "require('./package.json').version")
+            if ! git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" > /dev/null; then
+              echo "v${VERSION} is not tagged: no release on this commit, nothing to publish."
+              circleci-agent step halt
+            elif [ -n "$(npm view "${NAME}@${VERSION}" version 2> /dev/null)" ]; then
+              echo "${NAME}@${VERSION} is already on npm, nothing to publish."
+              circleci-agent step halt
+            else
+              echo "Publishing ${NAME}@${VERSION}"
+            fi
+
+jobs:
+  build:
+    executor: node
+    steps:
+      - checkout
+      - install
+      - run:
+          name: Build
+          command: npm run build
+      - notify-fail
+
+  audit:
+    executor: node
+    steps:
+      - checkout
+      - run:
+          name: Audit production dependencies
+          # Report only for now: ws (through socket.io-adapter) has open high advisories that
+          # `npm audit fix` cannot resolve. Drop `|| true` once they are fixed, so that the job
+          # fails on high or critical like in the other repositories.
+          command: npm audit --omit=dev --audit-level=high || true
+
+  # Unit tests, split over the containers by timings; each one hands its coverage and its Sonar
+  # test report to the sonarcloud job.
+  test:
+    executor: node
+    parallelism: 8
+    steps:
+      - checkout
+      - install
       - run:
           name: Create report folders
           command: mkdir -p reports/sonar/node-${CIRCLE_NODE_INDEX} coverage-data/node-${CIRCLE_NODE_INDEX}
@@ -71,26 +113,15 @@ commands:
           paths:
             - coverage-data
             - reports/sonar
+      - notify-fail
 
-  e2e-tests-parallelized-command:
-    description: "Split and run E2E tests with JUnit reporter"
+  sonarcloud:
+    executor: node
     steps:
-      - run:
-          name: Create report folder
-          command: mkdir -p reports/junit
-      - run:
-          name: Split and run E2E tests
-          command: |
-            E2E_FILES=$(circleci tests glob "libs/**/*.e2e-spec.ts" | circleci tests split --split-by=timings)
-            echo "Running E2E files on node ${CIRCLE_NODE_INDEX}:"
-            echo $E2E_FILES
-            npm run test-e2e:ci -- $E2E_FILES
-      - store_test_results:
-          path: reports/junit
-
-  merge-coverage-command:
-    description: "Merge all per-node LCOV and Sonar XML reports into single files"
-    steps:
+      - checkout
+      - install
+      - attach_workspace:
+          at: .
       - run:
           name: Merge LCOV coverage reports
           command: npx lcov-result-merger 'coverage-data/*/lcov.info' reports/sonar/lcov.info
@@ -106,267 +137,38 @@ commands:
       - store_artifacts:
           path: reports/sonar
           destination: reports/sonar
-
-  git-config-local-user-command:
-    description: "Configure the default identity for the git account"
-    steps:
-      - run: git config credential.helper 'cache --timeout=120'
-      - run: git config user.email ${USER_EMAIL}
-      - run: git config user.name ${USER_NAME}
-
-  install-github-cli-command:
-    description: "Installs the latest Github CLI version"
-    steps:
-      - jq/install
-      - run:
-          name: Install Github CLI
-          command: |
-            LATEST_RELEASE=$(curl -s https://api.github.com/repos/cli/cli/releases/latest)
-            VERSION=$(echo $LATEST_RELEASE | jq -r '.tag_name')
-            DEB_URL=$(echo $LATEST_RELEASE | jq -r '.assets[].browser_download_url | select(. | contains("linux_amd64.deb"))')
-            wget --quiet -O gh_latest.deb $DEB_URL
-            sudo apt install ./gh_latest.deb
-          description: Gets latest release version of Github CLI
-
-  release-pr-command:
-    description: "Bump the version on the PR branch and push the release commit"
-    steps:
-      - run:
-          name: Checkout and pull the PR branch
-          command: |
-            git checkout ${CIRCLE_BRANCH}
-            git pull https://${GH_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git ${CIRCLE_BRANCH}
-            git fetch --tags https://${GH_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git main
-      - run:
-          # The approval is offered as soon as the checks are green, PR or not: when the release is
-          # approved before the PR is opened, open it here instead of failing the release.
-          name: Ensure an open PR targets main from this branch
-          command: |
-            PR_BASE=$(gh pr view "${CIRCLE_BRANCH}" -R ${GH_OWNER}/${GH_REPO} --json state,baseRefName -q 'select(.state == "OPEN") | .baseRefName' || true)
-            if [ -z "${PR_BASE}" ]; then
-              echo "No open PR from ${CIRCLE_BRANCH} — opening one into main."
-              # FETCH_HEAD is main (fetched by the previous step): title from the branch's first commit.
-              # No pipe into head: under pipefail, git's SIGPIPE on a long branch would fail the step.
-              PR_SUBJECTS=$(git log --reverse --format=%s FETCH_HEAD..HEAD)
-              PR_TITLE=${PR_SUBJECTS%%$'\n'*}
-              PR_BODY=$(git log --reverse --format='- %s' FETCH_HEAD..HEAD)
-              gh pr create -R ${GH_OWNER}/${GH_REPO} --base main --head "${CIRCLE_BRANCH}" \
-                --title "${PR_TITLE:-${CIRCLE_BRANCH}}" --body "${PR_BODY:-Release from ${CIRCLE_BRANCH}}"
-            elif [ "${PR_BASE}" != "main" ]; then
-              echo "The open PR from ${CIRCLE_BRANCH} targets ${PR_BASE}, not main — retarget it to main, then re-approve."
-              exit 1
-            fi
-      - run:
-          # release-it computes the next version from the last version tag reachable from HEAD.
-          # Tags live on main, so a branch that is behind main would miss a newer release tag and
-          # compute a version that is already taken.
-          name: Verify the branch contains main (so the last release tag is reachable)
-          command: |
-            if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
-              echo "${CIRCLE_BRANCH} is behind main — rebase it onto main (or merge main into it), then re-approve."
-              exit 1
-            fi
-      - run:
-          name: Refuse a second bump on an already-released branch
-          command: |
-            if git log -1 --format=%s | grep -q '^chore(release):'; then
-              echo "HEAD is already a release commit — nothing to bump."
-              exit 1
-            fi
-      - run:
-          name: Run release-it to create the release commit (local only, no push/tag — see .release-it.mjs)
-          command: npm run auto-release
-      - run:
-          # Must stay the last step: the push starts a new pipeline, whose auto-cancel of redundant
-          # workflows cancels this one. merge-release-pr-job merges the PR from that new pipeline.
-          name: Push the release commit to the PR branch
-          command: git push https://${GH_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git HEAD:${CIRCLE_BRANCH}
-
-  merge-release-pr-command:
-    description: "Rebase-merge the PR into main once its release commit has passed the checks"
-    steps:
-      - run:
-          # "Rebase and merge" rewrites the branch's commits onto main. The version tag is
-          # therefore NOT created here (it would point at a pre-rewrite commit that never lands on
-          # main): create-version-tags-job tags main's own HEAD once the PR has merged.
-          name: Rebase-merge the PR into main
-          # The required checks passed in this workflow, but GitHub may still be recomputing
-          # mergeability or receiving their statuses: retry for up to ~2 minutes.
-          command: |
-            for attempt in $(seq 1 12); do
-              if gh pr merge "${CIRCLE_BRANCH}" -R ${GH_OWNER}/${GH_REPO} --rebase --delete-branch; then
-                exit 0
-              fi
-              echo "Merge not accepted yet (attempt ${attempt}/12), retrying in 10s..."
-              sleep 10
-            done
-            exit 1
-
-  create-version-tags-command:
-    description: "Tag main with the package.json version, unless that tag already exists"
-    steps:
-      - run:
-          name: Checkout to main
-          command: git checkout main
-      - run:
-          name: Pull main
-          command: git pull https://${GH_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git main
-      - run:
-          # Every push to main runs this job, but only a merged release PR changes package.json's
-          # version: for any other merge the tag already exists and there is nothing to publish.
-          name: Create and push the version tag (triggers cd-release-version-workflow)
-          command: |
-            VERSION_NUMBER=v$(jq -r '.version' package.json)
-            echo ${VERSION_NUMBER}
-            if git ls-remote --exit-code --tags https://${GH_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git "refs/tags/${VERSION_NUMBER}" > /dev/null; then
-              echo "Tag ${VERSION_NUMBER} already exists — no new release to publish."
-              exit 0
-            fi
-            git tag ${VERSION_NUMBER}
-            git push https://${GH_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git ${VERSION_NUMBER}
-
-  copy-files-command:
-    description: "Copy all the required files to dist directory"
-    steps:
-      - run:
-          name: Copy README.md to dist
-          command: cp -rf README.md dist
-      - run:
-          name: Copy CHANGELOG.md to dist
-          command: cp -rf CHANGELOG.md dist
-      - run:
-          name: Copy LICENSE to dist
-          command: cp -rf LICENSE dist
-      - run:
-          name: Copy package.json to dist
-          command: cp -rf package.json dist
-      - run:
-          name: Strip the "prepare" script from dist/package.json
-          command: |
-            # `npm publish ./dist` re-runs npm lifecycle scripts against dist/package.json (a
-            # verbatim copy of the root one) with dist/ itself as the working context — but the
-            # build already ran, correctly, as its own earlier step (*build-package) from the repo
-            # root. Re-running "prepare" (-> "build") from inside dist/ breaks: `tsc` alone still
-            # finds tsconfig.json by walking up to the repo root, but `tsc -p tsconfig.schematics.json`
-            # resolves that path relative to cwd (dist/), where it doesn't exist (TS5058). Since the
-            # published package is already fully built, it never needs "prepare" to fire at all.
-            node -e "
-              const fs = require('fs');
-              const pkg = JSON.parse(fs.readFileSync('dist/package.json', 'utf8'));
-              delete pkg.scripts.prepare;
-              fs.writeFileSync('dist/package.json', JSON.stringify(pkg, null, 2) + '\n');
-            "
-
-  publish-npm-command:
-    description: "Publish new version on npm through trusted publishing (OIDC, no stored token)"
-    parameters:
-      branch:
-        type: string
-    steps:
-      - run:
-          # Trusted publishing needs npm >= 11.5.1; the executor image ships an older one, and the
-          # global install done by dependencies-job does not carry over to this job's container.
-          name: Update NPM to a version supporting trusted publishing
-          command: |
-            sudo npm install -g npm@11
-            npm --version
-      - run:
-          # No .npmrc token: npm exchanges the CircleCI OIDC token (NPM_ID_TOKEN) for a short-lived
-          # publish token. The package's trusted publisher on npmjs.com must match this project,
-          # pipeline definition and (if configured there) context — no 2FA prompt, nothing to rotate.
-          name: Publish << parameters.branch >> on npm
-          command: |
-            export NPM_ID_TOKEN=$(circleci run oidc get --claims '{"aud": "npm:registry.npmjs.org"}')
-            npm run publish-<< parameters.branch >>
-
-jobs:
-  dependencies-job:
-    description: "Install dependencies, update cache"
-    executor: node
-    steps:
-      - checkout
-      - *update-npm-version
-      - *restore-cache
-      - *install-deps
-      - *audit-deps
-      - *save-cache
-
-  build-job:
-    executor: node
-    parameters:
-      persist:
-        type: boolean
-        default: false
-    steps:
-      - checkout
-      - *restore-cache
-      - *build-package
-      - *notify-fail
-      - *notify-success
-
-  # Unit tests run once, with coverage + the Sonar test report merged by merge-and-sonarcloud-job.
-  test-job:
-    executor: node
-    parallelism: 8
-    steps:
-      - checkout
-      - *restore-cache
-      - unit-tests-parallelized-sonar-command
-      - *notify-fail
-      - *notify-success
-
-  merge-and-sonarcloud-job:
-    executor: node
-    steps:
-      - checkout
-      - *restore-cache
-      - attach_workspace:
-          at: .
-      - merge-coverage-command
       - run:
           # Without sonar.projectVersion, SonarCloud's "previous_version" new-code period never
-          # resets, so "new code" kept growing back to Feb 2025 and old issues failed the gate.
+          # resets, so "new code" keeps growing and old issues fail the gate.
           name: Set Sonar project version from package.json
           command: echo "sonar.projectVersion=$(node -p "require('./package.json').version")" >> sonar-project.properties
       - sonarcloud/scan
-      - *notify-fail
-      - *notify-success
+      - notify-fail
 
-  e2e-tests-mongodb-job:
-    # A plain `mongo:latest` sidecar (the previous setup) can't run as a replica set: it needs a
-    # keyFile once --auth is combined with --replSet (required for MongoDB transactions — see
-    # helpers/mongo-transaction.helper.ts), and CircleCI's docker executor has no way to inject a
-    # file into a sidecar image's filesystem (no volumes/custom entrypoints, only `command`).
-    # `machine` gives this job a real Docker daemon, so it can run the exact same
-    # `docker compose up` (compose.yaml) already verified locally — same auth+replSet+keyFile
-    # setup in both places, one less thing to keep in sync.
+  e2e:
+    # MongoDB transactions need a replica set, and a replica set with auth needs a keyFile, which
+    # a docker executor sidecar cannot be given (no volume, no entrypoint). `machine` has a real
+    # Docker daemon: the job runs the same `docker compose up` (compose.yaml) as a local run.
     machine:
       image: ubuntu-2204:current
     resource_class: medium
     parallelism: 4
     environment:
-      # Matches compose.yaml's port (27018, not the Mongo default 27017 — see compose.yaml for
-      # why) and dam-user/dam-db credentials/dbOwner role (created by mongo-init.js).
+      # Port and credentials of compose.yaml / mongo-init.js.
       MONGO_DB_URL: mongodb://dam-user:dam-pass@localhost:27018/dam-db?retryWrites=true&w=majority
-      # mongodb-memory-server (used by testing/create-dynamic-api-testing-app.e2e-spec.ts) caches
-      # its downloaded mongod binary under node_modules/.cache by default — which is exactly what
-      # *restore-cache restores from a previous run. A binary that was ever interrupted mid-download
-      # there (a cancelled job, a network blip) would poison every later run sharing that cache key,
-      # silently reusing a corrupt binary instead of re-downloading a good one. Redirecting the
-      # download dir outside node_modules keeps it on this job's own ephemeral `machine` VM, so it's
-      # always either a full fresh download or a good binary from earlier in the same run — never a
-      # stale one smuggled in via the node_modules cache.
+      # mongodb-memory-server (testing/create-dynamic-api-testing-app.e2e-spec.ts) downloads its
+      # mongod binary here, outside node_modules, on this job's own VM.
       MONGOMS_DOWNLOAD_DIR: /tmp/mongodb-binaries
     steps:
       - checkout
-      - *restore-cache
       - run:
-          name: Install Node.js (machine executor doesn't ship the cimg/node-pinned version)
+          name: Install Node.js (the machine image does not ship the version of cimg/node)
           command: |
             curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
             sudo apt-get install -y nodejs
             node --version
             npm --version
+      - install
       - run:
           name: Start MongoDB (replica set, via docker compose)
           command: |
@@ -387,251 +189,127 @@ jobs:
             docker logs mongodb-test
             exit 1
       - run:
-          name: Clear any cached mongodb-memory-server binary
+          name: Create report folder
+          command: mkdir -p reports/junit
+      - run:
+          name: Split and run E2E tests
           command: |
-            # *restore-cache above restores node_modules from a previous run — including
-            # node_modules/.cache/mongodb-memory-server if `npm ci`'s postinstall populated it
-            # (mongodb-memory-server-core prefers that path over MONGOMS_DOWNLOAD_DIR whenever it
-            # already contains a binary — see DryMongoBinary.generateDownloadPath's "does it exist"
-            # checks, which run before "where should a fresh download go"). A binary that was ever
-            # interrupted mid-download there (a cancelled job, a network blip) would silently poison
-            # every later run sharing that cache key. Clearing it here guarantees
-            # MONGOMS_DOWNLOAD_DIR (set on this job, pointing outside node_modules) is always the
-            # one actually used, so it's either a full fresh download or a binary already verified
-            # good earlier in this same run — never a stale one smuggled in via the node_modules cache.
-            rm -rf node_modules/.cache/mongodb-memory-server
-      - e2e-tests-parallelized-command
-      - *notify-fail
-      - *notify-success
+            E2E_FILES=$(circleci tests glob "libs/**/*.e2e-spec.ts" | circleci tests split --split-by=timings)
+            echo "Running E2E files on node ${CIRCLE_NODE_INDEX}:"
+            echo $E2E_FILES
+            npm run test-e2e:ci -- $E2E_FILES
+      - store_test_results:
+          path: reports/junit
+      - notify-fail
 
-  release-pr-job:
-    executor: node
-    steps:
-      - checkout
-      - *restore-cache
-      - git-config-local-user-command
-      - install-github-cli-command
-      - release-pr-command
-      - *notify-fail
-      - *notify-success
-
-  # Runs on every branch pipeline but only acts on a release commit: pushing that commit cancels
-  # the workflow of release-pr-job (auto-cancel of redundant workflows), so the merge has to happen
-  # from the release commit's own pipeline, once its checks are green.
-  merge-release-pr-job:
+  release-please:
     executor: node
     steps:
       - checkout
       - run:
-          name: Stop unless HEAD is a release commit
+          name: Open or update the release pull request
+          command: >
+            npx --yes release-please@17.11.2 release-pr
+            --token="$GH_TOKEN"
+            --repo-url="$CIRCLE_PROJECT_USERNAME/$CIRCLE_PROJECT_REPONAME"
+            --target-branch=main
+            --config-file=release-please-config.json
+            --manifest-file=.release-please-manifest.json
+      - run:
+          name: Tag and publish the GitHub release of a merged release pull request
+          command: >
+            npx --yes release-please@17.11.2 github-release
+            --token="$GH_TOKEN"
+            --repo-url="$CIRCLE_PROJECT_USERNAME/$CIRCLE_PROJECT_REPONAME"
+            --target-branch=main
+            --config-file=release-please-config.json
+            --manifest-file=.release-please-manifest.json
+      - notify-fail
+
+  # Runs on main after release-please and publishes only when the release pull request was merged:
+  # its version is tagged and not on npm yet. A publication that failed is retried by the next
+  # pipeline on main (or by re-running this job).
+  publish:
+    executor: node
+    steps:
+      - checkout
+      - check-unpublished-release
+      - install
+      - run:
+          name: Build
+          command: npm run build
+      - run:
+          # dist/package.json is a copy of the root one: without its "prepare" script, which
+          # `npm publish ./dist` would run from inside dist, where the build cannot run again.
+          name: Copy the files shipped with the package into dist
           command: |
-            SUBJECT=$(git log -1 --format=%s)
-            if [[ "${SUBJECT}" != chore\(release\):* ]]; then
-              echo "HEAD is not a release commit — nothing to merge."
-              circleci-agent step halt
-            fi
-      - install-github-cli-command
-      - merge-release-pr-command
-      - *notify-fail
-
-  create-version-tags-job:
-    executor: node
-    steps:
-      - checkout
-      - git-config-local-user-command
-      - install-github-cli-command
-      - create-version-tags-command
-      - *notify-fail
-      - *notify-success
-
-  publish-release-job:
-    executor: node
-    parameters:
-      branch:
-        type: string
-    steps:
-      - checkout
-      - *restore-cache
-      - *build-package
-      - copy-files-command
-      - publish-npm-command:
-          branch: << parameters.branch >>
-      - *notify-fail
-      - *notify-success
+            cp -f README.md CHANGELOG.md LICENSE package.json dist/
+            cd dist && npm pkg delete scripts.prepare
+      - run:
+          # Trusted publishing needs npm >= 11.5.1.
+          name: Update npm
+          command: |
+            sudo npm install -g npm@11
+            npm --version
+      - run:
+          # Trusted publishing (OIDC): no stored token. npm exchanges the CircleCI OIDC token
+          # (NPM_ID_TOKEN) for a short-lived publish token; the package's trusted publisher on
+          # npmjs.com must match this project, pipeline definition and contexts.
+          name: Publish on npm
+          command: |
+            export NPM_ID_TOKEN=$(circleci run oidc get --claims '{"aud": "npm:registry.npmjs.org"}')
+            npm publish ./dist --tag latest
+      - notify-fail
+      - notify-success
 
 workflows:
-  # Trunk-based flow: every change lives on a short-lived branch cut from main and lands through
-  # a PR "rebase and merge". There is no develop branch any more.
+  # Trunk-based: every change lands on main through a pull request. build, test and e2e are the
+  # ci/circleci checks required by main's branch protection.
   #
-  # A single workflow on every push to a branch other than main: CircleCI's GitHub OAuth
-  # integration only triggers pipelines on push (opening a PR triggers nothing), so a separate
-  # "PR-only" workflow would just run on the same pushes and duplicate the install + unit tests.
-  # test-job runs the unit tests once, with coverage for SonarCloud. build-job, test-job and
-  # e2e-tests-mongodb-job are the ci/circleci checks main's branch protection requires.
-  #
-  # Opt-in release: approving confirm-release-job bumps the version on the PR branch (opening the
-  # PR if needed); the release commit's own pipeline then merges the PR (merge-release-pr-job),
-  # ci-main-workflow tags main, and the tag publishes to npm. Leave the approval pending to merge
-  # the PR without a release — the next release picks its commits up.
-  ci-default-workflow:
-    when:
-      not: << pipeline.git.tag >>
+  # Releases: on main, release-please keeps a release pull request up to date (version bump and
+  # CHANGELOG from the feat/fix/perf commits since the last release). Merging that pull request is
+  # the release: the next pipeline on main tags vX.Y.Z, creates the GitHub release and publishes
+  # to npm.
+  ci:
     jobs:
-      - dependencies-job:
+      - build:
+          context: SLACK
           filters:
             branches:
               ignore: main
-      - build-job:
-          requires:
-            - dependencies-job
-          context:
-            - SLACK
+      - audit:
           filters:
             branches:
               ignore: main
-      - test-job:
-          requires:
-            - dependencies-job
-          context:
-            - SLACK
-          filters:
-            branches:
-              ignore: main
-      - merge-and-sonarcloud-job:
-          requires:
-            - test-job
+      - test:
+          context: SLACK
+      - sonarcloud:
           context:
             - SONARCLOUD
             - SLACK
+          requires:
+            - test
+      - e2e:
+          context: SLACK
           filters:
             branches:
               ignore: main
-      - e2e-tests-mongodb-job:
-          requires:
-            - dependencies-job
-          context:
-            - SLACK
-          filters:
-            branches:
-              ignore: main
-      - confirm-release-job:
-          type: approval
-          requires:
-            - build-job
-            - merge-and-sonarcloud-job
-            - e2e-tests-mongodb-job
-          filters:
-            branches:
-              ignore: main
-      - release-pr-job:
-          requires:
-            - confirm-release-job
+      - release-please:
           context:
             - GIT
             - SLACK
+          requires:
+            - sonarcloud
           filters:
             branches:
-              ignore: main
-      - merge-release-pr-job:
-          requires:
-            - build-job
-            - merge-and-sonarcloud-job
-            - e2e-tests-mongodb-job
+              only: main
+      - publish:
           context:
             - GIT
-            - SLACK
-          filters:
-            branches:
-              ignore: main
-
-  ci-main-workflow:
-    when:
-      equal: [ << pipeline.git.branch >>, main ]
-    jobs:
-      - dependencies-job:
-          filters:
-            branches:
-              only: main
-      - create-version-tags-job:
-          requires:
-            - dependencies-job
-          context:
-            - GIT
-            - SLACK
-          filters:
-            branches:
-              only: main
-      - test-job:
-          requires:
-            - dependencies-job
-          context:
-            - SLACK
-          filters:
-            branches:
-              only: main
-      - merge-and-sonarcloud-job:
-          requires:
-            - test-job
-          context:
-            - SONARCLOUD
-            - SLACK
-          filters:
-            branches:
-              only: main
-
-  cd-prerelease-version-workflow:
-    when:
-      matches:
-        pattern: /^v\d+\.\d+\.\d+\-beta\.\d+$/
-        value: << pipeline.git.tag >>
-    jobs:
-      - dependencies-job:
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only:
-                - /^v\d+\.\d+\.\d+\-beta\.\d+$/
-      - publish-release-job:
-          name: publish-prerelease-job
-          requires:
-            - dependencies-job
-          branch: prerelease
-          context:
-            - GIT
-            - SLACK
             - NPM
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only:
-                - /^v\d+\.\d+\.\d+\-beta\.\d+$/
-
-  cd-release-version-workflow:
-    when:
-      matches:
-        pattern: /^v\d+\.\d+\.\d+$/
-        value: << pipeline.git.tag >>
-    jobs:
-      - dependencies-job:
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only:
-                - /^v\d+\.\d+\.\d+$/
-      - publish-release-job:
-          requires:
-            - dependencies-job
-          branch: release
-          context:
-            - GIT
             - SLACK
-            - NPM
+          requires:
+            - release-please
           filters:
             branches:
-              ignore: /.*/
-            tags:
-              only:
-                - /^v\d+\.\d+\.\d+$/
+              only: main
