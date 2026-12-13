@@ -150,6 +150,8 @@ Releases use **release-please** (`release-please-config.json`, `.release-please-
 
 Only `feat`, `fix` and `perf` commits (and breaking changes) reach `CHANGELOG.md` and open a release PR; a branch of `chore`/`ci`/`docs` commits releases nothing. To force a version, add a `Release-As: x.y.z` footer to a commit on `main`.
 
+Pre-release: on a commit whose `package.json` holds `X.Y.Z-beta.N` (`npm version X.Y.Z-beta.N --no-git-tag-version`), push the tag `vX.Y.Z-beta.N`: `publish-prerelease` publishes it under the `prerelease` dist-tag.
+
 npm publish uses **trusted publishing (OIDC)**: no `NPM_TOKEN`, no `.npmrc`, no 2FA prompt. The `publish` job exports `NPM_ID_TOKEN` from `circleci run oidc get` (audience `npm:registry.npmjs.org`) and npm (>= 11.5.1) exchanges it for a short-lived token. The trusted publisher is configured on npmjs.com (package Settings); it must match the CircleCI org, project, pipeline definition and context.
 
 So from any environment (local or cloud), "deploy" = push a branch with green checks + PR; once it is merged, the owner merges the release PR.
