@@ -73,17 +73,15 @@ jobs:
           name: Build
           command: npm run build
       - notify-fail
+      - notify-success
 
   audit:
     executor: node
     steps:
       - checkout
       - run:
-          name: Audit production dependencies
-          # Report only for now: ws (through socket.io-adapter) has open high advisories that
-          # `npm audit fix` cannot resolve. Drop `|| true` once they are fixed, so that the job
-          # fails on high or critical like in the other repositories.
-          command: npm audit --omit=dev --audit-level=high || true
+          name: Audit production dependencies (fails on high or critical)
+          command: npm audit --omit=dev --audit-level=high
 
   # Unit tests, split over the containers by timings; each one hands its coverage and its Sonar
   # test report to the sonarcloud job.
@@ -114,6 +112,7 @@ jobs:
             - coverage-data
             - reports/sonar
       - notify-fail
+      - notify-success
 
   sonarcloud:
     executor: node
@@ -144,6 +143,7 @@ jobs:
           command: echo "sonar.projectVersion=$(node -p "require('./package.json').version")" >> sonar-project.properties
       - sonarcloud/scan
       - notify-fail
+      - notify-success
 
   e2e:
     # MongoDB transactions need a replica set, and a replica set with auth needs a keyFile, which
@@ -201,6 +201,7 @@ jobs:
       - store_test_results:
           path: reports/junit
       - notify-fail
+      - notify-success
 
   release-please:
     executor: node
@@ -225,15 +226,40 @@ jobs:
             --config-file=release-please-config.json
             --manifest-file=.release-please-manifest.json
       - notify-fail
+      - notify-success
 
-  # Runs on main after release-please and publishes only when the release pull request was merged:
-  # its version is tagged and not on npm yet. A publication that failed is retried by the next
-  # pipeline on main (or by re-running this job).
+  # release (default): runs on main after release-please and publishes only when the release pull
+  # request was merged, i.e. its version is tagged and not on npm yet. A publication that failed
+  # is retried by the next pipeline on main (or by re-running this job).
+  # prerelease: runs on a vX.Y.Z-beta.N tag pushed by hand, whose commit holds that version in
+  # package.json (`npm version X.Y.Z-beta.N --no-git-tag-version`, commit, tag, push the tag), and
+  # publishes it under the "prerelease" dist-tag.
   publish:
     executor: node
+    parameters:
+      prerelease:
+        type: boolean
+        default: false
+      dist-tag:
+        type: string
+        default: latest
     steps:
       - checkout
-      - check-unpublished-release
+      - when:
+          condition: << parameters.prerelease >>
+          steps:
+            - run:
+                name: Check the tag is package.json's version
+                command: |
+                  VERSION=$(node -p "require('./package.json').version")
+                  if [ "$CIRCLE_TAG" != "v${VERSION}" ]; then
+                    echo "Tag $CIRCLE_TAG does not match package.json's version (${VERSION})."
+                    exit 1
+                  fi
+      - unless:
+          condition: << parameters.prerelease >>
+          steps:
+            - check-unpublished-release
       - install
       - run:
           name: Build
@@ -258,7 +284,7 @@ jobs:
           name: Publish on npm
           command: |
             export NPM_ID_TOKEN=$(circleci run oidc get --claims '{"aud": "npm:registry.npmjs.org"}')
-            npm publish ./dist --tag latest
+            npm publish ./dist --tag << parameters.dist-tag >>
       - notify-fail
       - notify-success
 
@@ -313,3 +339,16 @@ workflows:
           filters:
             branches:
               only: main
+      - publish:
+          name: publish-prerelease
+          prerelease: true
+          dist-tag: prerelease
+          context:
+            - GIT
+            - NPM
+            - SLACK
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /^v\d+\.\d+\.\d+-beta\.\d+$/
