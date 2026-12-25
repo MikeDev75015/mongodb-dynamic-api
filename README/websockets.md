@@ -619,6 +619,9 @@ export class ArticlesModule {}
 
 **Client:**
 
+> [!NOTE]
+> `socket.io-client` is a client-side package and is **not** installed with `mongodb-dynamic-api`: add it to the project that connects to the gateway (front-end app, or your back-end test suite) with `npm install socket.io-client`.
+
 ```typescript
 import { io } from 'socket.io-client';
 
