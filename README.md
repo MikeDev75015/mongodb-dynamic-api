@@ -438,6 +438,16 @@ Register `UsersModule` in `AppModule`, run `npm run start:dev` — your API is l
 
 ---
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome — read the [contributing guide](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/CONTRIBUTING.md) and the [code of conduct](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/CODE_OF_CONDUCT.md) first.
+
+## Security
+
+Production dependencies are audited on every CI run and the package is published from CI with npm trusted publishing (OIDC). To report a vulnerability privately, see the [security policy](https://github.com/MikeDev75015/mongodb-dynamic-api/blob/main/SECURITY.md).
+
+---
+
 ## License
 
 MIT — see [LICENSE](LICENSE)

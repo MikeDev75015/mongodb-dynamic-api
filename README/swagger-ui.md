@@ -13,6 +13,7 @@ Automatically generate comprehensive API documentation with Swagger UI. The docu
 - [Customization](#customization)
 - [Best Practices](#best-practices)
 - [Examples](#examples)
+- [Telemetry Opt-Out](#telemetry-opt-out)
 
 ---
 
@@ -733,6 +734,35 @@ Add query parameters to customize the documentation:
 
 ```
 http://localhost:3000/api-docs?url=/api-docs-json
+```
+
+---
+
+## Telemetry Opt-Out
+
+`@nestjs/swagger` serves the UI from `swagger-ui-dist`, which depends on [`@scarf/scarf`](https://www.npmjs.com/package/@scarf/scarf): an install-time script that reports anonymous installation analytics to the Swagger UI maintainers. Supply-chain scanners (Socket, Snyk…) flag it as **telemetry**. It is not used at runtime and can be disabled from your application.
+
+**Option 1 — `package.json` of your application:**
+
+```json
+{
+  "scarfSettings": {
+    "enabled": false
+  }
+}
+```
+
+**Option 2 — environment variable (CI, Docker build):**
+
+```bash
+SCARF_ANALYTICS=false npm ci
+```
+
+**Option 3 — skip every dependency install script** (then rebuild the native modules you need, e.g. `bcrypt`):
+
+```bash
+npm ci --ignore-scripts
+npm rebuild bcrypt
 ```
 
 ---
