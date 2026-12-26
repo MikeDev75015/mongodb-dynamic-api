@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false,
+    "sourceMap": false
+  },
+  "include": [
+    "libs/dynamic-api/index.ts",
+    "libs/dynamic-api/testing.ts",
+    "libs/dynamic-api/src/**/*",
+    "libs/dynamic-api/codemods/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.spec.ts",
+    "**/*.mock.ts",
+    "libs/dynamic-api/test/**",
+    "libs/schematics/**"
+  ]
+}
