@@ -25,7 +25,7 @@ describe('migrate-v5 cli', () => {
   it('prints usage and exits non-zero when no path is given', async () => {
     const { run } = await import('./cli');
 
-    run(['migrate-v5']);
+    await run(['migrate-v5']);
 
     expect(process.exitCode).toBe(1);
     expect(migrateV5Mock).not.toHaveBeenCalled();
@@ -34,7 +34,7 @@ describe('migrate-v5 cli', () => {
   it('prints usage and exits non-zero for an unknown command', async () => {
     const { run } = await import('./cli');
 
-    run(['not-a-real-command', './src']);
+    await run(['not-a-real-command', './src']);
 
     expect(process.exitCode).toBe(1);
     expect(migrateV5Mock).not.toHaveBeenCalled();
@@ -52,7 +52,7 @@ describe('migrate-v5 cli', () => {
 
     const { run } = await import('./cli');
 
-    run(['migrate-v5', './src']);
+    await run(['migrate-v5', './src']);
 
     expect(migrateV5Mock).toHaveBeenCalledWith('./src', { dryRun: false });
     expect(process.exitCode).toBeUndefined();
@@ -68,7 +68,7 @@ describe('migrate-v5 cli', () => {
 
     const { run } = await import('./cli');
 
-    run(['migrate-v5', './src']);
+    await run(['migrate-v5', './src']);
 
     expect(process.exitCode).toBe(1);
     expect(logSpy.mock.calls.flat().join('\n')).toContain('needs a look');
@@ -79,7 +79,7 @@ describe('migrate-v5 cli', () => {
 
     const { run } = await import('./cli');
 
-    run(['migrate-v5', './src', '--dry-run']);
+    await run(['migrate-v5', './src', '--dry-run']);
 
     expect(migrateV5Mock).toHaveBeenCalledWith('./src', { dryRun: true });
   });

@@ -24,7 +24,14 @@ nest generate --collection mongodb-dynamic-api resource user
 nest g -c mongodb-dynamic-api res user
 ```
 
-This requires `@nestjs/cli` (`nest`) — already a prerequisite of any Nest project — nothing extra to install.
+This requires `@nestjs/cli` (`nest`) — already a prerequisite of any Nest project. The schematic runs on `@angular-devkit/schematics`, an **optional peer dependency** of `mongodb-dynamic-api` that `@nestjs/cli` already brings into your project, so with npm or yarn there is nothing extra to install.
+
+> [!NOTE]
+> With a strict package manager (pnpm, yarn Plug'n'Play), a package only sees the dependencies your project declares. If `nest g -c mongodb-dynamic-api ...` fails with `Cannot find module '@angular-devkit/schematics'`, add it to your dev dependencies:
+>
+> ```bash
+> pnpm add --save-dev @angular-devkit/schematics
+> ```
 
 ---
 
