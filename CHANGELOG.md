@@ -1,5 +1,12 @@
 Changelog
 
+## [7.0.2](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v7.0.1...v7.0.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** drop unused runtime dependencies and add community health files ([#197](https://github.com/MikeDev75015/mongodb-dynamic-api/issues/197)) ([d447605](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/d4476054c0d6c53788ebf879cf7fdfe1c0a3e0b8))
+
 ## [7.0.1](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v7.0.0...v7.0.1) (2026-12-12)
 
 ### cascade
