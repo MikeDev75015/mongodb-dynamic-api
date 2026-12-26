@@ -89,6 +89,14 @@ from your server-side `mongodb-dynamic-api` usage.
 
 ## Usage
 
+The codemod is built on [`ts-morph`](https://www.npmjs.com/package/ts-morph), an **optional peer dependency** of `mongodb-dynamic-api`: it is not installed with the library, so applications that never run the codemod do not carry it. Install it as a dev dependency before running the command (you can remove it once the migration is done):
+
+```bash
+npm install --save-dev ts-morph
+```
+
+Without it, the command changes nothing, prints the install instruction above and exits with code `1`.
+
 ```bash
 # Preview changes without writing anything to disk
 npx mongodb-dynamic-api migrate-v5 ./src --dry-run
