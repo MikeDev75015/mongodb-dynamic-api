@@ -1,5 +1,17 @@
 Changelog
 
+## [7.1.0](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v7.0.2...v7.1.0) (2026-12-26)
+
+
+### Features
+
+* **deps:** make the codemod and schematics dependencies optional ([c52b571](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/c52b5711fa558d26060d9355fd700ca266115c01))
+
+
+### Bug Fixes
+
+* **build:** stop publishing compiled e2e tests, source maps and build info ([31a2662](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/31a2662895de7420888c16aaa92f806080071095))
+
 ## [7.0.2](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v7.0.1...v7.0.2) (2026-12-25)
 
 
