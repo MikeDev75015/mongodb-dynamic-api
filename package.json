@@ -11,7 +11,7 @@
   },
   "scripts": {
     "prepare": "npm run build",
-    "build": "tsc && tsc -p tsconfig.schematics.json && node scripts/copy-schematics-assets.cjs",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.schematics.json && node scripts/copy-schematics-assets.cjs",
     "format": "prettier --write \"src/**/*.ts\"",
     "lint": "tslint -p tsconfig.json -c tslint.json",
     "test": "vitest run",

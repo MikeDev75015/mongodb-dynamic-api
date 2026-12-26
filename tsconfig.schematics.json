@@ -4,8 +4,14 @@
     "rootDir": "./libs/schematics",
     "outDir": "./dist/schematics",
     "declaration": false,
-    "tsBuildInfoFile": "./dist/schematics.tsbuildinfo"
+    "incremental": false,
+    "sourceMap": false
   },
-  "include": ["libs/schematics/**/*.ts"],
-  "exclude": ["node_modules", "**/*.spec.ts"]
+  "include": [
+    "libs/schematics/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.spec.ts"
+  ]
 }
