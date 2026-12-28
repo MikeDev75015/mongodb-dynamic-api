@@ -109,7 +109,7 @@
     "eslint": "^10.0.3",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.5",
-    "lcov-result-merger": "^5.0.1",
+    "lcov-result-merger": "^6.0.0",
     "mongodb-memory-server": "^11.2.0",
     "prettier": "^3.2.5",
     "socket.io-client": "^4.7.5",
