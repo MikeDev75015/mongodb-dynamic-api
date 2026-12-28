@@ -62,7 +62,7 @@
     "bcrypt": "^6.0.0",
     "cache-manager": "^6.1.6",
     "class-transformer": "^0.5.1",
-    "class-validator": "^0.14.1",
+    "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
     "ioredis": "^5.10.1",
     "jsonwebtoken": "^9.0.3",
