@@ -17,10 +17,6 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
-      # ts-loader 10 needs TypeScript 7: it follows the TypeScript major, by hand as well.
-      - dependency-name: ts-loader
-        update-types:
-          - version-update:semver-major
     groups:
       # vitest and its coverage provider pin each other to the exact same version: a major of
       # one alone cannot install, so they always move in a single pull request.
