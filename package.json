@@ -136,6 +136,9 @@
       "@swc/cli": "$@swc/cli",
       "@swc/core": "$@swc/core",
       "ts-loader": "$ts-loader"
+    },
+    "@angular-devkit/core": {
+      "chokidar": "5.0.0"
     }
   },
   "publishConfig": {
