@@ -1,5 +1,13 @@
 Changelog
 
+## [7.1.1](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v7.1.0...v7.1.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** bump class-validator to 0.15 and refresh the lockfile ([ba4b065](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/ba4b065d04a599a9284d22fdbc70385d3bd0415f))
+* **ws:** rename the SocketAdapter logger field ([487ac68](https://github.com/MikeDev75015/mongodb-dynamic-api/commit/487ac682e4ac6ef68eb9feef410d25b5623d3cb7))
+
 ## [7.1.0](https://github.com/MikeDev75015/mongodb-dynamic-api/compare/v7.0.2...v7.1.0) (2026-12-26)
 
 
