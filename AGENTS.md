@@ -108,7 +108,7 @@ Skills live in `.github/skills/` (GitHub Copilot Cloud) and `.agents/skills/` (l
 
 ### Stack
 
-TypeScript, NestJS 12, Mongoose 9 (MongoDB driver 7.x), class-validator/class-transformer, socket.io, Vitest 4 (+ `unplugin-swc` for decorator metadata), release-please, CircleCI, SonarCloud.
+TypeScript, NestJS 12, Mongoose 9 (MongoDB driver 7.x), class-validator/class-transformer, socket.io, Vitest 5 (+ `unplugin-swc` for decorator metadata), release-please, CircleCI, SonarCloud.
 
 ### Key Patterns & Conventions
 

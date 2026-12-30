@@ -9,7 +9,7 @@ import swc from 'unplugin-swc';
  * under vitest.e2e.config.mts instead.
  */
 export default defineConfig({
-  // Vite 8 (bundled with vitest 4) transforms TS via Rolldown/oxc by default, which does not
+  // Vite 8 (bundled with vitest) transforms TS via Rolldown/oxc by default, which does not
   // support the legacy `experimentalDecorators` + `emitDecoratorMetadata` combo this codebase
   // (NestJS decorators, class-validator property decorators) relies on everywhere — parsing
   // `@Dec() prop: string;` throws a bare SyntaxError with no useful location. unplugin-swc swaps
