@@ -12,7 +12,7 @@ By participating in this project you agree to follow the [Code of Conduct](CODE_
 
 ## Development setup
 
-Requirements: Node.js >= 20.19, npm, Docker (for the e2e MongoDB replica set).
+Requirements: Node.js >= 22.12 to work on the repository (Vitest 5; the published package itself still supports Node.js >= 20.19), npm, Docker (for the e2e MongoDB replica set).
 
 ```bash
 git clone https://github.com/MikeDev75015/mongodb-dynamic-api.git
