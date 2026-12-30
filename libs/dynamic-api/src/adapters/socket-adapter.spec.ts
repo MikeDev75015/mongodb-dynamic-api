@@ -144,7 +144,7 @@ describe('SocketAdapter', () => {
 
     it('should log debug info when debug is true', () => {
       DynamicApiWsConfigStore.debug = true;
-      const spyLog = vi.spyOn(adapter['logger'], 'log').mockImplementation(() => {});
+      const spyLog = vi.spyOn(adapter['adapterLogger'], 'log').mockImplementation(() => {});
 
       const socket = { id: 'sock-5', handshake: { auth: {}, query: {} } };
       connectionHandler(socket);
@@ -158,7 +158,7 @@ describe('SocketAdapter', () => {
       (jwt.verify as Mock).mockImplementation(() => { throw new Error('bad token'); });
       DynamicApiWsConfigStore.jwtSecret = 'secret';
       DynamicApiWsConfigStore.debug = true;
-      const spyWarn = vi.spyOn(adapter['logger'], 'warn').mockImplementation(() => {});
+      const spyWarn = vi.spyOn(adapter['adapterLogger'], 'warn').mockImplementation(() => {});
 
       const socket = { id: 'sock-6', handshake: { auth: { token: 'bad' }, query: {} }, emit: vi.fn() };
       connectionHandler(socket);
@@ -174,7 +174,7 @@ describe('SocketAdapter', () => {
     ])('should emit unauthorized and connect anonymously when verification throws %s', (_, thrown, message) => {
       (jwt.verify as Mock).mockImplementation(() => { throw thrown; });
       DynamicApiWsConfigStore.jwtSecret = 'secret';
-      const spyWarn = vi.spyOn(adapter['logger'], 'warn').mockImplementation(() => {});
+      const spyWarn = vi.spyOn(adapter['adapterLogger'], 'warn').mockImplementation(() => {});
       const onConnection = vi.fn();
       DynamicApiWsConfigStore.onConnection = onConnection;
 
@@ -201,7 +201,7 @@ describe('SocketAdapter', () => {
     it('should catch async onConnection errors', async () => {
       const error = new Error('hook error');
       DynamicApiWsConfigStore.onConnection = vi.fn().mockRejectedValue(error);
-      const spyError = vi.spyOn(adapter['logger'], 'error').mockImplementation(() => {});
+      const spyError = vi.spyOn(adapter['adapterLogger'], 'error').mockImplementation(() => {});
 
       const socket = { id: 'sock-7', handshake: { auth: {}, query: {} } };
       connectionHandler(socket);
@@ -217,7 +217,7 @@ describe('SocketAdapter', () => {
 
     it('should log non-Error onConnection rejections without a stack', async () => {
       DynamicApiWsConfigStore.onConnection = vi.fn().mockRejectedValue('plain failure');
-      const spyError = vi.spyOn(adapter['logger'], 'error').mockImplementation(() => {});
+      const spyError = vi.spyOn(adapter['adapterLogger'], 'error').mockImplementation(() => {});
 
       connectionHandler({ id: 'sock-7b', handshake: { auth: {}, query: {} } });
       await new Promise((r) => setTimeout(r, 10));
@@ -312,7 +312,7 @@ describe('SocketAdapter', () => {
       it('catches async custom event handler errors', async () => {
         const error = new Error('event error');
         const handler = vi.fn().mockRejectedValue(error);
-        const spyError = vi.spyOn(adapter['logger'], 'error').mockImplementation(() => {});
+        const spyError = vi.spyOn(adapter['adapterLogger'], 'error').mockImplementation(() => {});
         let capturedListener: ((payload: unknown) => void) | undefined;
 
         const eventSocket = {
@@ -338,7 +338,7 @@ describe('SocketAdapter', () => {
 
       it('logs non-Error custom event handler rejections without a stack', async () => {
         const handler = vi.fn().mockRejectedValue('plain failure');
-        const spyError = vi.spyOn(adapter['logger'], 'error').mockImplementation(() => {});
+        const spyError = vi.spyOn(adapter['adapterLogger'], 'error').mockImplementation(() => {});
         let capturedListener: ((payload: unknown) => void) | undefined;
 
         const eventSocket = {
@@ -363,7 +363,7 @@ describe('SocketAdapter', () => {
 
       it('logs debug warning when predicate blocks event and debug is true', () => {
         DynamicApiWsConfigStore.debug = true;
-        const spyWarn = vi.spyOn(adapter['logger'], 'warn').mockImplementation(() => {});
+        const spyWarn = vi.spyOn(adapter['adapterLogger'], 'warn').mockImplementation(() => {});
         const handler = vi.fn();
         const predicate = vi.fn().mockReturnValue(false);
         let capturedListener: ((payload: unknown) => void) | undefined;
@@ -428,7 +428,7 @@ describe('SocketAdapter', () => {
       ['an Error', new Error('redis down'), 'redis down'],
       ['a non-Error value', 'string-error', '"string-error"'],
     ])('should log, not throw, when an async adapter join rejects with %s', async (_, rejection, expected) => {
-      const spyError = vi.spyOn(adapter['logger'], 'error').mockImplementation(() => {});
+      const spyError = vi.spyOn(adapter['adapterLogger'], 'error').mockImplementation(() => {});
       let handler: (socket: unknown) => void = () => undefined;
       const namespaceServer = { on: vi.fn((_: string, cb: typeof handler) => { handler = cb; }) };
       const socket = { id: 'ns-err', handshake: { auth: { token: 'tok' } }, join: vi.fn().mockRejectedValue(rejection) };
@@ -505,7 +505,7 @@ describe('SocketAdapter', () => {
       DynamicApiWsConfigStore.rejectInvalidToken = true;
       DynamicApiWsConfigStore.debug = debug;
       (jwt.verify as Mock).mockImplementation(() => { throw new Error('jwt expired'); });
-      const spyWarn = vi.spyOn(adapter['logger'], 'warn').mockImplementation(() => {});
+      const spyWarn = vi.spyOn(adapter['adapterLogger'], 'warn').mockImplementation(() => {});
       const next = vi.fn();
 
       middleware({ id: 'mw-4', handshake: { auth: { token: 'expired' } } }, next);

@@ -18,7 +18,8 @@ interface HandshakeVerification {
 }
 
 export class SocketAdapter extends IoAdapter {
-  private readonly logger = new MongoDBDynamicApiLogger('SocketAdapter');
+  // Not `logger`: `IoAdapter` declares its own protected `logger` since @nestjs/platform-socket.io 12.7.
+  private readonly adapterLogger = new MongoDBDynamicApiLogger('SocketAdapter');
   private ioServer: Server | null = null;
 
   createIOServer(
@@ -42,7 +43,7 @@ export class SocketAdapter extends IoAdapter {
         const { error } = this.verifyHandshakeToken(socket);
         if (error) {
           if (DynamicApiWsConfigStore.debug) {
-            this.logger.warn(`[WS] connection refused – socket=${socket.id}: ${error}`);
+            this.adapterLogger.warn(`[WS] connection refused – socket=${socket.id}: ${error}`);
           }
           return next(new Error(`Unauthorized: ${error}`));
         }
@@ -86,7 +87,7 @@ export class SocketAdapter extends IoAdapter {
   private addToAuthenticatedRoom(socket: ExtendedSocket): void {
     Promise.resolve(socket.join(DYNAMIC_API_AUTHENTICATED_ROOM)).catch((err: unknown) => {
       const message = err instanceof Error ? err.message : JSON.stringify(err);
-      this.logger.error(`[WS] failed to join the authenticated room for socket ${socket.id}: ${message}`);
+      this.adapterLogger.error(`[WS] failed to join the authenticated room for socket ${socket.id}: ${message}`);
     });
   }
 
@@ -101,7 +102,7 @@ export class SocketAdapter extends IoAdapter {
 
     if (error) {
       if (debug) {
-        this.logger.warn(`JWT verification failed for socket ${socket.id}: ${error}`);
+        this.adapterLogger.warn(`JWT verification failed for socket ${socket.id}: ${error}`);
       }
 
       const payload: SocketUnauthorizedPayload = { reason: 'invalid-token', message: error };
@@ -110,7 +111,7 @@ export class SocketAdapter extends IoAdapter {
 
     if (debug) {
       const userId = (user as { id?: string })?.id ?? 'anonymous';
-      this.logger.log(`[WS] connection – socket=${socket.id}, user=${userId}`);
+      this.adapterLogger.log(`[WS] connection – socket=${socket.id}, user=${userId}`);
     }
 
     if (onConnection) {
@@ -119,7 +120,7 @@ export class SocketAdapter extends IoAdapter {
         result.catch((err) => {
           const message = err instanceof Error ? err.message : String(err);
           const stack = err instanceof Error ? err.stack : undefined;
-          this.logger.error(`onConnection hook error for socket ${socket.id}: ${message}`, stack);
+          this.adapterLogger.error(`onConnection hook error for socket ${socket.id}: ${message}`, stack);
         });
       }
     }
@@ -129,7 +130,7 @@ export class SocketAdapter extends IoAdapter {
       socket.on(eventConfig.name, (payload: unknown) => {
         if (eventConfig.predicate && !eventConfig.predicate(user)) {
           if (debug) {
-            this.logger.warn(`[WS] event=${eventConfig.name} blocked by predicate for socket=${socket.id}`);
+            this.adapterLogger.warn(`[WS] event=${eventConfig.name} blocked by predicate for socket=${socket.id}`);
           }
           return;
         }
@@ -139,7 +140,7 @@ export class SocketAdapter extends IoAdapter {
           result.catch((err) => {
             const message = err instanceof Error ? err.message : String(err);
             const stack = err instanceof Error ? err.stack : undefined;
-            this.logger.error(
+            this.adapterLogger.error(
               `customEvent '${eventConfig.name}' handler error for socket ${socket.id}: ${message}`,
               stack,
             );
